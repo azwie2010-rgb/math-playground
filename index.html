@@ -38,7 +38,7 @@ svg.ic{width:22px;height:22px;flex:none}
 .pills{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pill{display:inline-flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:6px 14px;font-family:var(--disp);font-size:21px;box-shadow:0 3px 0 var(--line)}
 .tabs{display:flex;gap:8px}
-.tab{flex:1;border:0;border-radius:18px;padding:12px 8px;background:#fff;font-family:var(--disp);font-size:21px;box-shadow:0 4px 0 var(--line);cursor:pointer}
+.tab{white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:5px;flex:1;border:0;border-radius:18px;padding:12px 8px;background:#fff;font-family:var(--disp);font-size:21px;box-shadow:0 4px 0 var(--line);cursor:pointer}
 .tab.on{background:var(--sky);color:#fff;box-shadow:0 4px 0 var(--skyd)}
 
 /* 버튼 */
@@ -165,7 +165,7 @@ svg.ap.fd{opacity:.3;filter:grayscale(1)}
 .perr{color:#C2410C;font-weight:800;min-height:24px}
 .pinpad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%}
 .pinpad .key{height:62px;font-size:30px}.pinpad .key.sm{font-size:17px;font-family:var(--body);font-weight:800}
-@media (max-width:640px){:root{--ap:26px}.pic .sign{font-size:38px}.rw{grid-template-columns:1fr auto}.rw .bar{grid-column:1 / -1;order:3}.tab{padding:10px 4px;font-size:15px}}
+@media (max-width:640px){:root{--ap:26px}.pic .sign{font-size:38px}.rw{grid-template-columns:1fr auto}.rw .bar{grid-column:1 / -1;order:3}.tab{padding:10px 2px;font-size:14px;gap:3px}.tab svg.ic{width:15px;height:15px}}
 
 /* 도전 문제 타이머 */
 .tbar{height:12px;border-radius:99px;background:#E3EEF8;overflow:hidden;margin:2px 0 4px}
@@ -329,6 +329,8 @@ const CFG = {
   coinOk: 1,       // 일반 문제 정답 코인
   coinChal: 2,     // 도전 문제 정답 코인 (하루 상한과 별도) — 제한 시간 안에 맞혔을 때
   coinChalSlow: 1, // 제한 시간이 지난 뒤 맞혔을 때
+  comboEvery: 5, comboBonus: 1, comboBonusMax: 3, // 콤보 5번째마다 보너스 코인(하루 최대 3개, 일일 코인 한도와 별개)
+  weekStars: 2,    // 주간 미션을 모두 하면 보너스 별
   chalSec: 13,     // 도전 문제 제한 시간(초). 부모님 화면에서 바꾸거나 끌 수 있음
   win: 20,         // 단계 올리기 판단 문제 수
   pass: 0.9,       // 단계 올리기 정답률
@@ -447,6 +449,8 @@ const TYPE_NAME = { eq: '숫자식', blank: '빈칸', pic: '그림', line: '수�
 
 /* ===== 아이 상태 ===== */
 /* ===== 별상점 (현실 보상) ===== */
+/* 나중에 새로 생긴 기본 보상: 이미 쓰는 기기에는 한 번만 끼워 넣는다 (지웠거나 고친 항목은 건드리지 않음) */
+const NEW_REWARDS = [{ id: 'r6', name: '주말 영화 보기', cost: 20 }];
 function defaultShop() {
   return {
     items: [
@@ -459,14 +463,24 @@ function defaultShop() {
     spent: 0, log: []
   };
 }
+function addNewRewards(sh) {
+  sh.offered = sh.offered || [];
+  NEW_REWARDS.forEach(r => {
+    if (sh.offered.indexOf(r.id) >= 0) return;
+    sh.offered.push(r.id);
+    if (!sh.items.some(i => i.id === r.id)) sh.items.push({ id: r.id, name: r.name, cost: r.cost });
+  });
+  sh.items.sort((a, b) => a.cost - b.cost);
+  return sh;
+}
 function migrateShop(S) {
-  if (S.shop && S.shop.items) return S;
+  if (S.shop && S.shop.items) { addNewRewards(S.shop); return S; }
   const sh = defaultShop(), g = S.goal || {};
   if (g.name && g.cost && (g.name !== '키즈카페 가기' || g.cost !== 100)) {
     const last = sh.items.find(i => i.id === 'r5'); last.name = g.name; last.cost = g.cost;
   }
   sh.spent = g.baseStars || 0; sh.log = (g.log || []).slice();
-  S.shop = sh; return S;
+  S.shop = addNewRewards(sh); return S;
 }
 function starsEarned(S) { return totalStars(S); }
 function starsAvail(S) { return Math.max(0, totalStars(S) - (S.shop.spent || 0)); }
@@ -490,6 +504,14 @@ function freshKid(name) {
 }
 function dayRec(S, k) {
   return S.days[k] || (S.days[k] = { games: 0, q: 0, ok: 0, regCoins: 0, coins: 0, chalQ: 0, chalOk: 0, grad: 0, revOk: 0, sec: 0, studied: false, ws: 0, wsMin: 0, wsTotal: 0, wsWrong: 0 });
+}
+function comboBonus(S, today, combo) {
+  if (!combo || combo % CFG.comboEvery !== 0) return 0;
+  const d = dayRec(S, today);
+  if ((d.cb || 0) >= CFG.comboBonusMax) return 0;
+  d.cb = (d.cb || 0) + 1;
+  S.coins += CFG.comboBonus; S.totalCoins += CFG.comboBonus; d.coins += CFG.comboBonus;
+  return CFG.comboBonus;
 }
 function bump(S, key, ok) { const c = S.cat[key] || (S.cat[key] = { ok: 0, n: 0 }); c.n++; if (ok) c.ok++; }
 
@@ -641,6 +663,7 @@ function weeklyMissions(S, today) {
 function totalStars(S) {
   let n = 0;
   for (const k in S.days) { const d = S.days[k]; n += (d.q >= 10 ? 1 : 0) + (d.ok >= 8 ? 1 : 0) + (d.chalOk >= 1 ? 1 : 0); }
+  n += Object.keys(S.weeksDone || {}).length * CFG.weekStars;
   return n;
 }
 const BADGES = [
@@ -744,7 +767,7 @@ function seedDemo(S, today) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, LEVELS, TYPE_NAME, totalStars, defaultShop, migrateShop, starsAvail, redeemReward, COSTUMES, costumeById, migrateCostumes, weakScore, MAX_LEVEL, freshKid, dayRec, buildBatch, applyResult, checkLevelUp, saveWorksheet, streakOf, dailyMissions, weeklyMissions, checkBadges, buyItem, wearItem, makeProblem, genProblem, genChallenge, levelOf, addDays, dkey, monthReport, series, weakness, seedDemo, probText };
+  module.exports = { CFG, LEVELS, TYPE_NAME, totalStars, defaultShop, migrateShop, starsAvail, redeemReward, COSTUMES, costumeById, migrateCostumes, weakScore, MAX_LEVEL, freshKid, dayRec, buildBatch, applyResult, comboBonus, checkLevelUp, saveWorksheet, streakOf, dailyMissions, weeklyMissions, checkBadges, buyItem, wearItem, makeProblem, genProblem, genChallenge, levelOf, addDays, dkey, monthReport, series, weakness, seedDemo, probText };
 }
 
 /* ===== 저장: 내 계정의 비공개 클라우드(db). 못 쓰면 이 기기 브라우저에만 저장 ===== */
@@ -778,7 +801,12 @@ function save() { MEM = ROOT; try { localStorage.setItem(KEY, JSON.stringify(ROO
 const CLOUD = { col: null, ready: false, note: '', timer: null, dirty: {}, synced: {}, localAt: {}, first: true };
 const STANDALONE = !!(typeof window !== 'undefined' && window.__STANDALONE__);
 function cloudNote() {
-  if (STANDALONE) return '기록은 이 기기의 브라우저에만 저장돼요. 아래 백업 파일로 가끔 보관해 두세요.';
+  if (STANDALONE) {
+    if (GS.user) return CLOUD.ready ? '구글 계정(' + (GS.user.email || '') + ')으로 로그인했어요. 기록이 서버에도 저장돼요. 다른 기기에서 같은 구글 계정으로 로그인하면 이어서 쓸 수 있어요.' : '서버와 연결하는 중이에요.' + (CLOUD.note ? ' ' + CLOUD.note : '');
+    if (GS.state === 'loading') return '서버 연결을 준비하는 중이에요.';
+    if (GS.state === 'fail') return '서버에 연결하지 못했어요(인터넷 확인). 기록은 이 기기에 저장돼요. ' + GS.msg;
+    return '기록은 지금 이 기기의 브라우저에만 저장돼요. 구글로 로그인하면 서버에도 저장돼요.' + (GS.msg ? ' ' + GS.msg : '');
+  }
   if (CLOUD.ready) return '기록은 내 계정의 클라우드에 저장돼요. 같은 claude.ai 계정으로 로그인하면 다른 기기에서도 이어서 쓸 수 있어요.';
   return '지금은 이 기기의 브라우저에만 저장돼요.' + (CLOUD.note ? ' ' + CLOUD.note : '');
 }
@@ -830,7 +858,50 @@ function cloudApply(snap) {
   }
   if (changed) { MEM = ROOT; try { localStorage.setItem(KEY, JSON.stringify(ROOT)); } catch (e) {} cloudRefresh(); }
 }
+/* ===== 일반 웹 앱(GitHub Pages) 서버 저장: 구글 로그인 + Firestore. 기록은 users/내uid/kids/아이id 에 저장 ===== */
+const FB_CFG = { apiKey: 'AIzaSyB8NFaP8XNZXEQNjQ1hotRjh9mBaxyvRr8', authDomain: 'math-playground-cfc0b.firebaseapp.com', projectId: 'math-playground-cfc0b', storageBucket: 'math-playground-cfc0b.firebasestorage.app', messagingSenderId: '609464065607', appId: '1:609464065607:web:99f3f549668e6afee95b62' };
+const GS = { user: null, state: 'off', msg: '', auth: null, db: null, unsub: null };
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+function fsStop() {
+  try { if (GS.unsub) GS.unsub(); } catch (e) {}
+  GS.unsub = null; CLOUD.col = null; CLOUD.ready = false; CLOUD.first = true; CLOUD.synced = {}; CLOUD.dirty = {}; CLOUD.note = '';
+}
+function fsStart(u) {
+  fsStop();
+  try { const cur = localStorage.getItem(KEY); if (cur) localStorage.setItem(KEY + '.beforeCloud', cur); } catch (e) {}   // 로그인 직전 이 기기 기록을 따로 한 부 보관
+  CLOUD.col = GS.db.collection('users/' + u.uid + '/kids');
+  GS.unsub = CLOUD.col.onSnapshot(cloudApply, () => { CLOUD.col = null; CLOUD.ready = false; CLOUD.note = '서버에 연결하지 못했어요.'; cloudRefresh(); });
+}
+async function standaloneCloudInit() {
+  GS.state = 'loading';
+  try {
+    const base = 'https://www.gstatic.com/firebasejs/10.14.1/';
+    await loadScript(base + 'firebase-app-compat.js');
+    await Promise.all([loadScript(base + 'firebase-auth-compat.js'), loadScript(base + 'firebase-firestore-compat.js')]);
+    firebase.initializeApp(FB_CFG);
+    GS.auth = firebase.auth(); GS.db = firebase.firestore();
+    GS.auth.onAuthStateChanged(u => {
+      GS.user = u || null; GS.state = u ? 'in' : 'out';
+      if (u) fsStart(u); else fsStop();
+      cloudRefresh();
+    });
+  } catch (e) { GS.state = 'fail'; GS.msg = ''; cloudRefresh(); }
+}
+function gSignIn() {
+  if (!GS.auth) { GS.msg = '아직 준비 중이에요. 잠시 뒤 다시 눌러 주세요.'; cloudRefresh(); return; }
+  GS.msg = '';
+  GS.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => { GS.msg = '로그인하지 못했어요 (' + (e && e.code || '오류') + ')'; cloudRefresh(); });
+}
+function gSignOut() { if (GS.auth) GS.auth.signOut().catch(() => {}); }
+function loginBlock() {
+  if (!STANDALONE) return '';
+  if (GS.state === 'fail' || GS.state === 'loading' || GS.state === 'off') return '';
+  return GS.user
+    ? '<div class="row"><button class="btn" data-act="gout">로그아웃</button><span class="note">로그아웃해도 이 기기의 기록은 남아요.</span></div>'
+    : '<div class="row"><button class="btn sky" data-act="gsign">구글로 로그인해서 서버에 저장</button></div><p class="note">다른 기기에 이미 서버 기록이 있으면 서버 기록을 가져와요. 이 기기에 있던 기록은 로그인 직전에 따로 한 부 보관해요.</p>';
+}
 async function cloudInit() {
+  if (STANDALONE) return standaloneCloudInit();
   try {
     const cl = window.claude;
     if (!cl || !cl.use) { CLOUD.note = '로그인한 claude.ai에서 열면 클라우드에 저장돼요.'; return; }
@@ -968,7 +1039,7 @@ function nextRewardHtml(s) {
 function header() {
   const s = S();
   return '<header class="top"><div class="who">' + esc(s.name) + '<span class="chip">단계 ' + s.level + '</span></div><div class="pills"><span class="pill">' + coinIc() + '<b>' + s.coins + '</b></span><span class="pill" title="별">' + starIc() + '<b>' + starsAvail(s) + '</b></span><span class="pill">' + flameIc() + '<b>' + streakOf(s, today()) + '</b><small>일</small></span><button class="btn mini ghost" data-act="parent">부모님</button></div></header>' +
-    '<nav class="tabs">' + [['home', '홈'], ['deco', '꾸미기'], ['shop', '상점'], ['star', '별상점'], ['rec', '기록']].map(t => '<button class="tab ' + (V.tab === t[0] ? 'on' : '') + '" data-act="tab" data-v="' + t[0] + '">' + t[1] + '</button>').join('') + '</nav>';
+    '<nav class="tabs">' + [['home', '홈'], ['deco', '꾸미기'], ['shop', '상점'], ['star', '별상점'], ['rec', '기록']].map(t => '<button class="tab ' + (V.tab === t[0] ? 'on' : '') + '" data-act="tab" data-v="' + t[0] + '">' + (t[0] === 'shop' ? coinIc() + ' ' : t[0] === 'star' ? starIc() + ' ' : '') + t[1] + '</button>').join('') + '</nav>';
 }
 function childView() {
   const body = V.tab === 'deco' ? decoView('closet') : V.tab === 'shop' ? decoView('shop') : V.tab === 'star' ? starView() : V.tab === 'rec' ? recView() : homeView();
@@ -1091,7 +1162,7 @@ function recView() {
   }).join('');
   return '<section class="card"><div class="row"><h2 class="grow">' + y + '년 ' + m + '월</h2><button class="btn mini" data-act="cal" data-v="-1">이전</button><button class="btn mini" data-act="cal" data-v="1">다음</button></div>' +
     '<p class="note" style="margin:6px 0 10px">공부한 날에 별 도장이 찍혀요 · 연속 ' + streakOf(s, t) + '일 · 모은 별 ' + totalStars(s) + '개</p><div class="cal">' + cells + '</div></section>' +
-    '<section class="card"><h2>이번 주 미션</h2>' + wk.map(missionRow).join('') + '<p class="note" style="margin-top:8px">모두 하면 뱃지와 특별한 선물을 받아요.</p></section>' +
+    '<section class="card"><h2>이번 주 미션</h2>' + wk.map(missionRow).join('') + '<p class="note" style="margin-top:8px">모두 하면 뱃지와 별 ' + CFG.weekStars + '개를 받아요.</p></section>' +
     '<section class="card"><h2>내 뱃지</h2><div class="bgs" style="margin-top:10px">' + badges + '</div></section>';
 }
 /* ===== 게임 ===== */
@@ -1112,7 +1183,7 @@ function record(p, o, noCoin, chalCoin) {
   const c = applyResult(S(), p, o, today(), noCoin, chalCoin);
   if (p.chal) { g.sess.chal++; if (o === 'ok') g.sess.chalOk++; }
   else { g.sess.reg++; if (o === 'ok') g.sess.ok++; else if (o === 'wrong') g.sess.wrong++; else g.sess.skip++; }
-  if (o === 'ok') { if (!noCoin) { g.combo++; g.sess.best = Math.max(g.sess.best, g.combo); } }
+  if (o === 'ok') { if (!noCoin) { g.combo++; g.sess.best = Math.max(g.sess.best, g.combo); const bn = comboBonus(S(), today(), g.combo); if (bn) { g.bonusNow = bn; g.sess.coin += bn; } } }
   else if (!p.chal) g.combo = 0;
   g.sess.coin += c; save(); return c;
 }
@@ -1147,17 +1218,17 @@ function submit() {
       const hinted = g.hint > 0;
       let cc;
       if (p.chal && !hinted) { const sec = chalSecs(), t = (Date.now() - g.qStart) / 1000; cc = (sec && t > sec) ? CFG.coinChalSlow : CFG.coinChal; }
-      g.coinNow = record(p, 'ok', hinted, cc);
+      g.bonusNow = 0; g.coinNow = record(p, 'ok', hinted, cc);
       if (p.retry) g.msg = '기억났네요! 이 문제는 내일 또 만나요';
       else if (p.chal && !hinted) g.msg = cc === CFG.coinChal ? '와, 빨라요! 도전 성공!' : '도전 성공! 시간이 조금 지나서 1코인이에요';
       else if (hinted) g.msg = '맞았어요! 힌트를 써서 코인은 없어요';
       else if (g.combo >= 3) g.msg = comboMsg(g.combo);
       else { let m; do { m = rndPick(PRAISE); } while (m === g.lastPraise); g.lastPraise = m; g.msg = m; }
       sfx.ok(); if (!p.retry && !hinted && g.combo >= 3) sfx.combo(g.combo);
-      if (g.coinNow) sfx.coin();
+      if (g.coinNow) sfx.coin(); if (g.bonusNow) { g.msg = g.combo + '콤보! 보너스 코인!'; setTimeout(sfx.up || sfx.coin, 350); }
       const tok = ++g.tok; setTimeout(() => { if (V.game === g && g.tok === tok && g.phase === 'right') advance(); }, 1500);
     } else {
-      g.coinNow = 0; g.msg = p.chal ? '맞았어요! 다음에 또 만나요' : '맞았어요! 이 문제는 내일 또 만나요'; sfx.ok();
+      g.coinNow = 0; g.bonusNow = 0; g.msg = p.chal ? '맞았어요! 다음에 또 만나요' : '맞았어요! 이 문제는 내일 또 만나요'; sfx.ok();
       const tok2 = ++g.tok; setTimeout(() => { if (V.game === g && g.tok === tok2 && g.phase === 'right') advance(); }, 2200);   // 틀렸다가 맞혀도 버튼 없이 자동으로 다음 문제
     }
   } else {
@@ -1182,7 +1253,7 @@ function advance() {
     g.queue = g.queue.concat(rt);
   }
   if (g.idx >= g.queue.length || limitReached()) { finishGame(); }
-  else { g.phase = 'ask'; g.sel = null; g.input = ''; g.tries = 0; g.recorded = false; g.hint = 0; g.msg = ''; g.coinNow = 0; g.qStart = Date.now(); }
+  else { g.phase = 'ask'; g.sel = null; g.input = ''; g.tries = 0; g.recorded = false; g.hint = 0; g.msg = ''; g.coinNow = 0; g.bonusNow = 0; g.qStart = Date.now(); }
   render(); window.scrollTo(0, 0);
 }
 function finishGame() {
@@ -1212,7 +1283,7 @@ function moreGame() {
   if (remain <= 0 || limitReached()) return;
   const add = buildBatch(s, Math.min(CFG.extra, remain), CFG.chalExtra, g, t, CFG.revExtra);
   g.queue = g.queue.concat(add);
-  g.phase = 'ask'; g.sel = null; g.input = ''; g.tries = 0; g.recorded = false; g.hint = 0; g.msg = ''; g.coinNow = 0; g.qStart = Date.now(); g.res = null;
+  g.phase = 'ask'; g.sel = null; g.input = ''; g.tries = 0; g.recorded = false; g.hint = 0; g.msg = ''; g.coinNow = 0; g.bonusNow = 0; g.qStart = Date.now(); g.res = null;
   g.sess = { reg: 0, ok: 0, wrong: 0, skip: 0, coin: 0, chal: 0, chalOk: 0, best: 0 };
   sfx.tap(); render(); window.scrollTo(0, 0);
 }
@@ -1324,7 +1395,7 @@ function gameView() {
   const lvl = comboLevel(g.combo);
   const fire = right && lvl && !p.retry && g.hint === 0 ? '<div class="fire f' + lvl + '" aria-hidden="true">' + Array.from({ length: [0, 7, 11, 16][lvl] }, (_, i) => '<svg viewBox="0 0 24 24" style="left:' + ((i * 61 + 7) % 96) + '%;animation-delay:' + ((i % 6) * 0.09).toFixed(2) + 's;--sz:' + (34 + (i * 13) % 40) + 'px"><path d="M12 2C12 7 18 9 18 15a6 6 0 0 1-12 0c0-3 2-4 3-6 1 1 2 1 3-7Z" fill="#FF7B5C"/><path d="M12 12c0 2 3 3 3 5a3 3 0 0 1-6 0c0-1 1-2 3-5Z" fill="#FFC83D"/></svg>').join('') + '</div>' : '';
   const comboPill = g.combo >= 2 ? '<span class="combo c' + lvl + '">' + flameIc() + '<b>' + g.combo + '</b>콤보</span>' : '';
-  const bub = right ? '<div class="bubble good">' + esc(g.msg) + '</div>' + (g.coinNow ? '<div class="gain">+' + g.coinNow + ' ' + coinIc() + '</div>' : '')
+  const bub = right ? '<div class="bubble good">' + esc(g.msg) + '</div>' + (g.coinNow ? '<div class="gain">+' + g.coinNow + ' ' + coinIc() + '</div>' : '') + (g.bonusNow ? '<div class="gain">+' + g.bonusNow + ' 보너스 ' + coinIc() + '</div>' : '')
     : g.msg ? '<div class="bubble soft">' + esc(g.msg) + '</div>' : '';
   const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(i => '<button class="key" data-act="digit" data-v="' + i + '"' + (right ? ' disabled' : '') + '>' + i + '</button>').join('');
   const empty = !g.input;
@@ -1458,7 +1529,7 @@ function setView() {
     '<p class="note">알림은 지금은 앱을 열었을 때 홈 화면에 안내로 보여요. 기기 알림은 실제 앱에서 연결해요.</p></section>' +
     '<section class="card pcard"><h2>아이 프로필</h2>' + kids + '<div class="row"><label class="fld grow">새 아이 이름<input type="text" id="kid-name" data-in="kidName" value="' + esc(V.kidName) + '"></label><button class="btn sky" data-act="kidadd">추가</button></div>' +
     '<label class="fld">지금 아이 이름<input type="text" data-in="curName" value="' + esc(s.name) + '"></label></section>' +
-    '<section class="card pcard"><h2>데이터</h2><p class="note">' + esc(cloudNote()) + '</p>' + backupBlock() +
+    '<section class="card pcard"><h2>데이터</h2><p class="note">' + esc(cloudNote()) + '</p>' + loginBlock() + backupBlock() +
     '<div class="row"><button class="btn" data-act="demo">시연 데이터 넣기</button>' +
     (V.resetAsk ? '<span class="msg">이 아이의 기록이 모두 지워져요.</span><button class="btn sky" data-act="resetyes">지우기</button><button class="btn" data-act="resetno">취소</button>' : '<button class="btn ghost" data-act="reset">처음부터 다시 시작</button>') + '</div></section>';
 }
@@ -1556,6 +1627,8 @@ document.addEventListener('click', e => {
       const nm = V.kidName.trim(); if (!nm) break;
       const id = 'k' + Date.now(); ROOT.kids[id] = freshKid(nm); ROOT.cur = id; V.kidName = ''; save(); toast(nm + ' 프로필을 만들었어요'); break;
     }
+    case 'gsign': gSignIn(); break;
+    case 'gout': gSignOut(); break;
     case 'demo': seedDemo(s, today()); save(); toast('시연 데이터를 넣었어요'); break;
     case 'bkfile': {
       try {
