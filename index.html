@@ -168,15 +168,20 @@ svg.ap.fd{opacity:.3;filter:grayscale(1)}
 @media (max-width:640px){:root{--ap:26px}.pic .sign{font-size:38px}.rw{grid-template-columns:1fr auto}.rw .bar{grid-column:1 / -1;order:3}.tab{padding:10px 2px;font-size:14px;gap:3px}.tab svg.ic{width:15px;height:15px}}
 
 /* 도전 문제 타이머 */
-.tbar{height:12px;border-radius:99px;background:#E3EEF8;overflow:hidden;margin:2px 0 4px}
-.tbar i{display:block;height:100%;width:100%;background:var(--sky);transform-origin:left;animation:tshrink linear forwards}
-@keyframes tshrink{to{transform:scaleX(0)}}
+.tmr{width:100%;align-self:stretch;display:flex;align-items:center;gap:12px;margin:4px 0 6px}
+.tnum{font-family:var(--disp);font-size:46px;line-height:1;min-width:2ch;text-align:center;color:var(--grape);font-variant-numeric:tabular-nums}
+.tnum.warn{color:#E5484D;animation:tpop .5s ease-out infinite}
+.tnum.late{color:#9AA7B5}
+@keyframes tpop{0%{transform:scale(1.35)}100%{transform:scale(1)}}
+.tbar{flex:1;height:24px;border-radius:99px;background:#E3EEF8;overflow:hidden;box-shadow:inset 0 0 0 2px #C9DBEB}
+.tbar i{display:block;height:100%;width:100%;background:#3CB878;transform-origin:left;animation:tshrink linear forwards}
+@keyframes tshrink{0%{background:#3CB878}55%{background:#F5B301}80%{background:#F2784B}100%{background:#E5484D;transform:scaleX(0)}}
 .tlw{display:grid;text-align:center}
 .tl{grid-area:1/1;font-weight:800;color:var(--grape)}
 .tl.t1{animation:thide .001s linear forwards}
 .tl.t2{visibility:hidden;animation:tshow .001s linear forwards}
 @keyframes thide{to{visibility:hidden}}@keyframes tshow{to{visibility:visible}}
-@media (prefers-reduced-motion:reduce){.tbar i{animation:none}}
+@media (prefers-reduced-motion:reduce){.tbar i{animation:none}.tnum.warn{animation:none}}
 /* 결과 */
 .res{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
 .stars{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
@@ -304,6 +309,7 @@ textarea{width:100%;font:inherit;border:2px solid var(--line);border-radius:12px
   .wk{grid-template-columns:minmax(0,1fr) 60px}
   .wk .bar{grid-column:1 / -1;order:3}
 }
+canvas.fxb,canvas.fxc{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}canvas.fxb{z-index:0}.av img.avatar,.resav img.avatar{z-index:1}canvas.fxc{z-index:2}.sech{font-family:var(--disp);font-size:20px;margin:14px 0 6px}.item.fxi .fxic{height:96px;width:100%;display:flex;align-items:center;justify-content:center;background:var(--skys);border-radius:14px}
 </style>
 
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}[hidden]{display:none!important}</style>
@@ -323,7 +329,7 @@ const CFG = {
   dailyCap: 30,    // 하루 코인 가능 문제 수 = 하루 코인 상한
   revBase: 3,      // 기본 10문제 중 복습 문제 수 (하루 최대 3+4=7개)
   revExtra: 1,     // 추가 5문제마다 들어가는 복습 문제 수
-  retryMax: 5,     // 게임이 끝나기 직전, 방금 틀린 문제를 한 번 더 내는 최대 개수 (코인 없음)
+  retryMax: 2,     // 게임이 끝나기 직전, 방금 틀린 문제를 한 번 더 내는 최대 개수 (코인 없음)
   chalBase: 2,     // 기본 10문제에 별도로 붙는 도전 문제 수
   chalExtra: 1,    // 5문제 추가할 때 붙는 도전 문제 수
   coinOk: 1,       // 일반 문제 정답 코인
@@ -355,8 +361,16 @@ const LEVELS = [
 const AVATAR_DIR = 'assets/avatar/';
 const COSTUMES = [
   { id: 'base', name: '기본 모습', price: 0, image: AVATAR_DIR + 'base_character.png' },
-  { id: 'explorer', name: '꼬마 탐험가', price: 300, image: AVATAR_DIR + 'explorer.png' }
+  { id: 'explorer', name: '꼬마 탐험가', price: 100, image: AVATAR_DIR + 'explorer.png' },
+  { id: 'astronaut', name: '우주비행사', price: null, soon: true, image: AVATAR_DIR + 'astronaut.png' }   // soon: 만드는 중 (아직 살 수 없음)
 ];
+/* 효과: 옷과 따로 하나 고를 수 있는 겹침 층. 모양은 ui.js의 fxDraw에서 그림. 새 효과는 여기 한 줄 + fxDraw 한 가지 */
+const EFFECTS = [
+  { id: 'sparkle', name: '반짝이', price: 40 }, { id: 'heart', name: '하트', price: 50 }, { id: 'snow', name: '눈', price: 50 },
+  { id: 'bubble', name: '비눗방울', price: 60 }, { id: 'petal', name: '꽃잎', price: 60 },
+  { id: 'rainbow', name: '무지개', price: 80 }, { id: 'meteor', name: '별똥별', price: 80 }
+];
+const effectById = id => EFFECTS.find(e => e.id === id) || null;
 const costumeById = id => COSTUMES.find(c => c.id === id) || COSTUMES[0];
 /* 예전 버전(칸별 꾸미기·그림 코스튬)에서 산 옷은 코인으로 돌려줌 */
 const LEGACY_PRICE = { top_01: 20, hat_01: 40, bottom_01: 40, shoes_01: 50, prop_01: 50, top_02: 60, bottom_02: 60, shoes_02: 60, prop_02: 60, top_03: 100, hat_02: 100, hat_03: 150, c_raincoat: 20, c_stripe: 40, c_vest: 60, c_dino: 100, c_astro: 150, c_fire: 150 };
@@ -425,9 +439,10 @@ function pickType(level) {
   if (level === 4) return r < 0.4 ? 'blank' : r < 0.65 ? 'eq' : r < 0.8 ? 'pic' : 'line';
   return r < 0.4 ? 'eq' : r < 0.6 ? 'pic' : r < 0.8 ? 'blank' : 'line';
 }
-function genProblem(level, type) {
-  for (let i = 0; i < 100; i++) {
+function genProblem(level, type, op) {
+  for (let i = 0; i < 300; i++) {
     const e = genEq(level), t = type || pickType(level);
+    if (op && e.op !== op) continue;
     const p = makeProblem(t, e.a, e.op, e.b);
     if (p) { p.lv = level; return p; }
   }
@@ -492,7 +507,7 @@ function redeemReward(S, id, today) {
 }
 function freshKid(name) {
   return {
-    name: name, level: 1, coins: 0, totalCoins: 0, owned: ['base'], costume: 'base',
+    name: name, level: 1, coins: 0, totalCoins: 0, owned: ['base'], costume: 'base', ownedFx: [], fx: '',
     days: {}, hist: [], reviews: {}, chal: {}, errs: {}, cat: {}, worksheets: [],
     badges: {}, weeksDone: {}, maxStreak: 0,
     stats: { games: 0, perfect: 0, challengeOk: 0, graduated: 0, bought: 0 },
@@ -506,8 +521,9 @@ function dayRec(S, k) {
   return S.days[k] || (S.days[k] = { games: 0, q: 0, ok: 0, regCoins: 0, coins: 0, chalQ: 0, chalOk: 0, grad: 0, revOk: 0, sec: 0, studied: false, ws: 0, wsMin: 0, wsTotal: 0, wsWrong: 0 });
 }
 function comboBonus(S, today, combo) {
-  if (!combo || combo % CFG.comboEvery !== 0) return 0;
   const d = dayRec(S, today);
+  if (combo > (d.cbMax || 0)) d.cbMax = combo;
+  if (!combo || combo % CFG.comboEvery !== 0) return 0;
   if ((d.cb || 0) >= CFG.comboBonusMax) return 0;
   d.cb = (d.cb || 0) + 1;
   S.coins += CFG.comboBonus; S.totalCoins += CFG.comboBonus; d.coins += CFG.comboBonus;
@@ -530,7 +546,7 @@ function hardness(p) {
   const tr = { pic: 0, line: 1, eq: 2, blank: 3 }[p.t] || 0;
   return p.lv * 10 + tr * 2.2 + (p.op === '-' ? 2 : 0) + Math.max(p.a, p.b) / 10 + Math.random() * 0.4;
 }
-function buildBatch(S, nReg, nChal, game, today, nReview) {
+function buildBatch(S, nReg, nChal, game, today, nReview, quotas) {
   const used = game.used, items = [];
   const left = Math.max(0, nReview === undefined ? CFG.revBase : nReview);
   const due = Object.values(S.reviews)
@@ -538,6 +554,17 @@ function buildBatch(S, nReg, nChal, game, today, nReview) {
     .sort((x, y) => (x.due < y.due ? -1 : x.due > y.due ? 1 : 0))
     .slice(0, Math.min(left, nReg));
   due.forEach(r => { items.push(Object.assign({}, r.p, { review: true })); used.add(r.p.key); });
+  /* 오늘 미션이 문제 종류를 요구하면, 처음 묶음 안에 그 종류를 미션 개수보다 1개 더 확정으로 넣는다 (복습 문제도 같은 종류면 센다) */
+  const forced = [], hit = (p, q) => (q.t ? p.t === q.t : true) && (q.op ? p.op === q.op : true);
+  (quotas || []).forEach(q => {
+    const have = items.concat(forced).filter(p => hit(p, q)).length;
+    for (let i = have, g = 0; i < q.n && g < 60 && items.length + forced.length < nReg; g++) {
+      const p = genProblem(S.level, q.t, q.op);
+      if (used.has(p.key) || S.reviews[p.key] || forced.some(f => f.key === p.key)) continue;
+      forced.push(p); i++;
+    }
+  });
+  forced.forEach(p => { used.add(p.key); items.push(p); });
   const need = nReg - items.length;
   if (need > 0) {
     const pool = [], seen = new Set();
@@ -579,10 +606,16 @@ function applyResult(S, p, outcome, today, noCoin, chalCoin) {
   d.studied = true;
   if (p.chal) {
     d.chalQ++;
+    if (ok && !noCoin && (chalCoin === undefined || chalCoin >= CFG.coinChal)) d.chalFast = (d.chalFast || 0) + 1;
     if (ok) { coins = noCoin ? 0 : (chalCoin === undefined ? CFG.coinChal : chalCoin); S.stats.challengeOk++; d.chalOk++; delete S.chal[p.key]; }
     else S.chal[p.key] = { p: strip(p), due: addDays(today, CFG.chalGap) };
   } else {
     d.q++;
+    if (ok) {
+      d.typeOk = d.typeOk || {}; d.opOk = d.opOk || {};
+      d.typeOk[p.t] = (d.typeOk[p.t] || 0) + 1; d.opOk[p.op] = (d.opOk[p.op] || 0) + 1;
+      if (!noCoin) d.nhOk = (d.nhOk || 0) + 1;
+    }
     if (ok) { d.ok++; if (!noCoin && d.regCoins < CFG.dailyCap) { coins = CFG.coinOk; d.regCoins++; } }
     bump(S, 'op:' + p.op, ok); bump(S, 'type:' + p.t, ok); bump(S, 'lv:' + p.lv, ok);
     if (!p.review) { S.hist.push({ ok: ok }); if (S.hist.length > 60) S.hist.shift(); }
@@ -640,13 +673,53 @@ function streakOf(S, today) {
   while (S.days[k] && S.days[k].studied) { n++; k = addDays(k, -1); }
   return n;
 }
+/* 오늘의 미션: "10문제 풀기"는 매일 고정, 나머지 2개는 날짜마다 다르게 뽑는다 (같은 날은 어느 기기에서나 같음).
+   뽑힌 미션은 그날 기록(d.mis)에 저장해서, 나중에 설정이 바뀌어도 별 계산이 달라지지 않게 한다.
+   quota: 처음 10문제 안에 그 종류를 (목표+1)개 확정으로 넣는다 */
+const MIS = {
+  q10:    { name: '10문제 풀기', goal: 10, cur: d => d.q || 0 },
+  ok8:    { name: '8문제 맞히기', goal: 8, cur: d => d.ok || 0 },
+  chal1:  { name: '도전 문제 맞히기', goal: 1, cur: d => d.chalOk || 0 },
+  cb5:    { name: '힌트 없이 5문제 연속 맞히기', goal: 5, cur: d => d.cbMax || 0 },
+  nh5:    { name: '힌트 없이 5문제 맞히기', goal: 5, cur: d => d.nhOk || 0 },
+  sub4:   { name: '빼기 문제 4개 맞히기', goal: 4, cur: d => (d.opOk || {})['-'] || 0, quota: { op: '-' } },
+  line2:  { name: '수직선 문제 2개 맞히기', goal: 2, cur: d => (d.typeOk || {}).line || 0, quota: { t: 'line' } },
+  pic3:   { name: '사과 그림 문제 3개 맞히기', goal: 3, cur: d => (d.typeOk || {}).pic || 0, quota: { t: 'pic' } },
+  blank3: { name: '빈칸 문제 3개 맞히기', goal: 3, cur: d => (d.typeOk || {}).blank || 0, quota: { t: 'blank' } },
+  fast:   { name: '도전 문제 시간 안에 맞히기', goal: 1, cur: d => d.chalFast || 0 }
+};
+const MIS_POOL = ['ok8', 'chal1', 'cb5', 'nh5', 'sub4', 'line2', 'pic3', 'blank3', 'fast'];
+function seedOf(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function seededRand(seed) { let a = seed; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function pickMissions(S, today) {
+  const yest = (S.days[addDays(today, -1)] || {}).mis || [];
+  let pool = MIS_POOL.filter(id => id !== 'fast' || (S.settings && S.settings.chalTimer !== false));
+  const fresh = pool.filter(id => yest.indexOf(id) < 0);
+  if (fresh.length >= 2) pool = fresh;
+  const r = seededRand(seedOf(today)), out = [];
+  while (out.length < 2 && pool.length) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+  return out;
+}
+/* 그날 미션 id 목록 (옛 기록은 예전 세 가지) */
+function missionIds(d) {
+  if (!d || !d.mis || d.mis[0] === 'legacy') return ['q10', 'ok8', 'chal1'];
+  return ['q10'].concat(d.mis);
+}
 function dailyMissions(S, today) {
-  const d = S.days[today] || {};
-  return [
-    { id: 'd1', name: '10문제 풀기', cur: Math.min(d.q || 0, 10), goal: 10 },
-    { id: 'd2', name: '8문제 맞히기', cur: Math.min(d.ok || 0, 8), goal: 8 },
-    { id: 'd3', name: '도전 문제 맞히기', cur: Math.min(d.chalOk || 0, 1), goal: 1 }
-  ];
+  const d = dayRec(S, today);
+  if (!d.mis) d.mis = (d.q > 0 || d.chalQ > 0) ? ['legacy'] : pickMissions(S, today);
+  return missionIds(d).map(id => ({ id: id, name: MIS[id].name, cur: Math.min(MIS[id].cur(d), MIS[id].goal), goal: MIS[id].goal }));
+}
+/* 처음 묶음에서 확정으로 넣을 문제 종류 */
+function missionQuotas(S, today) {
+  const d = dayRec(S, today); dailyMissions(S, today);
+  const out = [];
+  missionIds(d).forEach(id => {
+    const m = MIS[id]; if (!m.quota) return;
+    const n = m.cur(d) >= m.goal ? 0 : m.goal - m.cur(d) + 1;
+    if (n > 0) out.push(Object.assign({ n: n }, m.quota));
+  });
+  return out;
 }
 function weeklyMissions(S, today) {
   const ws = weekStart(today); let studied = 0, rev = 0, chal = 0;
@@ -662,7 +735,7 @@ function weeklyMissions(S, today) {
 }
 function totalStars(S) {
   let n = 0;
-  for (const k in S.days) { const d = S.days[k]; n += (d.q >= 10 ? 1 : 0) + (d.ok >= 8 ? 1 : 0) + (d.chalOk >= 1 ? 1 : 0); }
+  for (const k in S.days) { const d = S.days[k]; n += missionIds(d).filter(id => MIS[id].cur(d) >= MIS[id].goal).length; }
   n += Object.keys(S.weeksDone || {}).length * CFG.weekStars;
   return n;
 }
@@ -700,9 +773,20 @@ function checkBadges(S, today) {
 /* ===== 상점 (코스튬 한 벌이 아바타 전체를 바꿈) ===== */
 function buyItem(S, id) {
   const it = COSTUMES.find(x => x.id === id);
-  if (!it || it.special || S.owned.indexOf(id) >= 0 || S.coins < it.price) return false;
+  if (!it || it.special || it.soon || S.owned.indexOf(id) >= 0 || S.coins < it.price) return false;
   S.coins -= it.price; S.owned.push(id); S.stats.bought++; S.costume = id;
   return true;
+}
+function buyFx(S, id) {
+  const it = effectById(id); S.ownedFx = S.ownedFx || [];
+  if (!it || S.ownedFx.indexOf(id) >= 0 || S.coins < it.price) return false;
+  S.coins -= it.price; S.ownedFx.push(id); S.stats.bought++; S.fx = id;
+  return true;
+}
+/* 켜 둔 효과를 다시 누르면 꺼짐 */
+function wearFx(S, id) {
+  if ((S.ownedFx || []).indexOf(id) < 0) return;
+  S.fx = S.fx === id ? '' : id;
 }
 /* 입고 있는 옷을 다시 누르면 벗어서 기본 모습으로 돌아감 */
 function wearItem(S, id) {
@@ -767,7 +851,7 @@ function seedDemo(S, today) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, LEVELS, TYPE_NAME, totalStars, defaultShop, migrateShop, starsAvail, redeemReward, COSTUMES, costumeById, migrateCostumes, weakScore, MAX_LEVEL, freshKid, dayRec, buildBatch, applyResult, comboBonus, checkLevelUp, saveWorksheet, streakOf, dailyMissions, weeklyMissions, checkBadges, buyItem, wearItem, makeProblem, genProblem, genChallenge, levelOf, addDays, dkey, monthReport, series, weakness, seedDemo, probText };
+  module.exports = { CFG, LEVELS, TYPE_NAME, totalStars, defaultShop, migrateShop, starsAvail, redeemReward, COSTUMES, EFFECTS, effectById, buyFx, wearFx, missionQuotas, MIS, costumeById, migrateCostumes, weakScore, MAX_LEVEL, freshKid, dayRec, buildBatch, applyResult, comboBonus, checkLevelUp, saveWorksheet, streakOf, dailyMissions, weeklyMissions, checkBadges, buyItem, wearItem, makeProblem, genProblem, genChallenge, levelOf, addDays, dkey, monthReport, series, weakness, seedDemo, probText };
 }
 
 /* ===== 저장: 내 계정의 비공개 클라우드(db). 못 쓰면 이 기기 브라우저에만 저장 ===== */
@@ -1039,7 +1123,7 @@ function nextRewardHtml(s) {
 function header() {
   const s = S();
   return '<header class="top"><div class="who">' + esc(s.name) + '<span class="chip">단계 ' + s.level + '</span></div><div class="pills"><span class="pill">' + coinIc() + '<b>' + s.coins + '</b></span><span class="pill" title="별">' + starIc() + '<b>' + starsAvail(s) + '</b></span><span class="pill">' + flameIc() + '<b>' + streakOf(s, today()) + '</b><small>일</small></span><button class="btn mini ghost" data-act="parent">부모님</button></div></header>' +
-    '<nav class="tabs">' + [['home', '홈'], ['deco', '꾸미기'], ['shop', '상점'], ['star', '별상점'], ['rec', '기록']].map(t => '<button class="tab ' + (V.tab === t[0] ? 'on' : '') + '" data-act="tab" data-v="' + t[0] + '">' + (t[0] === 'shop' ? coinIc() + ' ' : t[0] === 'star' ? starIc() + ' ' : '') + t[1] + '</button>').join('') + '</nav>';
+    '<nav class="tabs">' + [['home', '홈'], ['deco', '내 방'], ['shop', '상점'], ['star', '별상점'], ['rec', '기록']].map(t => '<button class="tab ' + (V.tab === t[0] ? 'on' : '') + '" data-act="tab" data-v="' + t[0] + '">' + (t[0] === 'shop' ? coinIc() + ' ' : t[0] === 'star' ? starIc() + ' ' : '') + t[1] + '</button>').join('') + '</nav>';
 }
 function childView() {
   const body = V.tab === 'deco' ? decoView('closet') : V.tab === 'shop' ? decoView('shop') : V.tab === 'star' ? starView() : V.tab === 'rec' ? recView() : homeView();
@@ -1056,40 +1140,72 @@ function homeView() {
   if (capLeft <= 0) start = '<div class="banner">오늘 코인을 다 모았어요! 내일 또 만나요.</div>';
   else if (limitReached()) start = '<div class="banner">오늘 게임 시간이 끝났어요. 내일 또 만나요.</div>';
   return (remind ? '<div class="banner">오늘의 수학 시간이에요! 게임을 시작해 볼까요?</div>' : '') +
-    '<section class="card hero"><div class="av">' + avatarImg(s.costume) + '</div><div class="cta"><h1>오늘의 수학</h1><p class="sub">단계 ' + s.level + ' · ' + esc(lv.name) + '</p>' + start +
+    '<section class="card hero"><div class="av">' + fxBack(s.fx) + avatarImg(s.costume) + fxFront(s.fx) + '</div><div class="cta"><h1>오늘의 수학</h1><p class="sub">단계 ' + s.level + ' · ' + esc(lv.name) + '</p>' + start +
     '<p class="note">오늘 ' + (d.q || 0) + '/' + CFG.dailyCap + '문제 · 코인 ' + (d.regCoins || 0) + '/' + CFG.dailyCap + '개' + (dueN ? ' · 다시 만날 문제 ' + dueN + '개' : '') + '</p>' +
     '<div style="width:100%"><p class="note">다음 단계까지 (최근 ' + CFG.win + '문제 중 ' + Math.ceil(CFG.win * CFG.pass) + '개 맞히기): ' + winOk + '/' + win.length + ' 맞힘</p>' + bar(win.length, CFG.win) + '</div></div></section>' +
     '<section class="card"><h2>오늘의 미션</h2>' + dailyMissions(s, t).map(missionRow).join('') + '</section>' +
     '<section class="card"><div class="row"><h2 class="grow">내 별</h2><span class="pill">' + starIc() + '<b>' + starsAvail(s) + '</b></span></div>' + nextRewardHtml(s) + '<button class="btn sky" data-act="tab" data-v="star" style="align-self:flex-start;margin-top:8px">별상점 가기</button></section>';
 }
 
-/* ----- 꾸미기: 코스튬 한 벌이 아바타 전체를 바꿔요 ----- */
+/* ----- 내 방(옷장+효과) / 상점: 옷 한 벌이 아바타 전체를 바꾸고, 효과는 그 위에 겹쳐요 ----- */
+const FX_ICON = {
+  sparkle: '<path d="M32 6 L38 26 L58 32 L38 38 L32 58 L26 38 L6 32 L26 26Z" fill="#FFC83D" stroke="#D99A00" stroke-width="3" stroke-linejoin="round"/>',
+  heart: '<path d="M32 54 C8 36 10 14 24 14 C29 14 32 18 32 20 C32 18 35 14 40 14 C54 14 56 36 32 54Z" fill="#FF6F91" stroke="#D94A6D" stroke-width="3" stroke-linejoin="round"/>',
+  snow: '<g stroke="#5AA2DA" stroke-width="5" stroke-linecap="round"><path d="M32 8V56M11 20L53 44M11 44L53 20"/></g><circle cx="32" cy="32" r="6" fill="#fff" stroke="#5AA2DA" stroke-width="3"/>',
+  bubble: '<circle cx="32" cy="32" r="22" fill="#DDF1FF" stroke="#7FBFEA" stroke-width="3"/><path d="M20 26 A14 14 0 0 1 30 17" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>',
+  petal: '<ellipse cx="32" cy="32" rx="22" ry="12" transform="rotate(-35 32 32)" fill="#FFB7D0" stroke="#E57BA2" stroke-width="3"/>',
+  rainbow: '<g fill="none" stroke-width="6"><path d="M8 50 A24 24 0 0 1 56 50" stroke="#FF6B6B"/><path d="M14 50 A18 18 0 0 1 50 50" stroke="#FFD43B"/><path d="M20 50 A12 12 0 0 1 44 50" stroke="#74C0FC"/></g>',
+  meteor: '<path d="M8 10 L40 40" stroke="#BFD9F2" stroke-width="6" stroke-linecap="round"/><path d="M44 36 L48 28 L52 36 L60 40 L52 44 L48 52 L44 44 L36 40Z" fill="#FFC83D" stroke="#D99A00" stroke-width="2.5" stroke-linejoin="round"/>'
+};
+const fxIcon = id => '<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">' + (FX_ICON[id] || '') + '</svg>';
+function fxBack(id) { return id === 'rainbow' ? '<canvas class="fxb" data-fx="rainbow" aria-hidden="true"></canvas>' : ''; }
+function fxFront(id) { return id ? '<canvas class="fxc" data-fx="' + id + '" aria-hidden="true"></canvas>' : ''; }
 function decoView(mode) {
-  const s = S(), D = V.deco, shop = mode === 'shop';
+  const s = S(), D = V.deco, shop = mode === 'shop', ownedFx = s.ownedFx || [];
   const list = COSTUMES.filter(c => shop ? c.id !== 'c_base' : s.owned.indexOf(c.id) >= 0);
-  const selItem = COSTUMES.find(x => x.id === D.sel);
+  const selItem = COSTUMES.find(x => x.id === D.sel), selFx = EFFECTS.find(x => x.id === D.fsel);
   const preview = shop && selItem ? selItem.id : s.costume;
+  const pfx = shop && selFx ? selFx.id : s.fx;
   const cards = list.map(c => {
     const own = s.owned.indexOf(c.id) >= 0, isW = s.costume === c.id;
     let sub, cls = '';
     if (!shop) { sub = isW ? '<span class="badge-s">입는 중</span>' : '<span class="note">눌러서 입기</span>'; if (isW) cls = 'worn'; }
     else if (own) sub = '<span class="badge-s">가졌어요</span>';
+    else if (c.soon) { sub = '<span class="note">만드는 중</span>'; cls = 'lock'; }
     else if (c.special) { sub = '<span class="note">' + esc(c.special) + '</span>'; cls = 'lock'; }
     else sub = '<span class="price">' + coinIc() + c.price + '</span>';
     if (shop && D.sel === c.id) cls += ' sel';
     return '<button class="item ' + cls + '" data-act="item" data-v="' + c.id + '">' + avatarImg(c.id) + '<b>' + esc(c.name) + '</b>' + sub + '</button>';
   }).join('');
+  const fxList = shop ? EFFECTS : EFFECTS.filter(e => ownedFx.indexOf(e.id) >= 0);
+  const fxCards = fxList.map(e => {
+    const own = ownedFx.indexOf(e.id) >= 0, on = s.fx === e.id;
+    let sub, cls = '';
+    if (!shop) { sub = on ? '<span class="badge-s">켜는 중</span>' : '<span class="note">눌러서 켜기</span>'; if (on) cls = 'worn'; }
+    else if (own) sub = '<span class="badge-s">가졌어요</span>';
+    else sub = '<span class="price">' + coinIc() + e.price + '</span>';
+    if (shop && D.fsel === e.id) cls += ' sel';
+    return '<button class="item fxi ' + cls + '" data-act="fxitem" data-v="' + e.id + '"><span class="fxic">' + fxIcon(e.id) + '</span><b>' + esc(e.name) + '</b>' + sub + '</button>';
+  }).join('');
   let buy = '';
-  if (shop && selItem && !selItem.special && s.owned.indexOf(selItem.id) < 0) {
+  if (shop && selItem && !selItem.special && !selItem.soon && s.owned.indexOf(selItem.id) < 0) {
     const can = s.coins >= selItem.price;
     buy = '<div class="buybar"><b>' + esc(selItem.name) + '</b><span class="price">' + coinIc() + selItem.price + '</span><span class="grow"></span>' +
       (can ? '<button class="btn sun" data-act="buy" data-v="' + selItem.id + '">사기</button>' : '<span class="note">코인이 ' + (selItem.price - s.coins) + '개 더 필요해요</span>') + '</div>';
+  } else if (shop && selItem && selItem.soon && s.owned.indexOf(selItem.id) < 0) {
+    buy = '<div class="buybar"><b>' + esc(selItem.name) + '</b><span class="note">아직 만드는 중이에요. 조금만 기다려요!</span></div>';
   } else if (shop && selItem && selItem.special && s.owned.indexOf(selItem.id) < 0) {
     buy = '<div class="buybar"><b>' + esc(selItem.name) + '</b><span class="note">' + esc(selItem.special) + '</span></div>';
   }
-  return '<section class="card deco"><div class="av">' + avatarImg(preview) + '</div><div class="pcard">' +
-    '<h2>' + (shop ? '코스튬 상점' : '꾸미기 · 내 옷장') + '</h2><p class="note">' + (shop ? '코인으로 코스튬을 사요. 사면 바로 입어 볼 수 있어요.' : '입고 싶은 옷을 눌러요. 입고 있는 옷을 다시 누르면 기본 모습으로 돌아가요.') + '</p>' +
-    buy + (cards ? '<div class="grid">' + cards + '</div>' : '<p class="sub">아직 옷이 없어요. 상점에서 코인으로 사 보세요!</p>') + '</div></section>';
+  if (shop && selFx && ownedFx.indexOf(selFx.id) < 0) {
+    const can = s.coins >= selFx.price;
+    buy += '<div class="buybar"><b>' + esc(selFx.name) + ' 효과</b><span class="price">' + coinIc() + selFx.price + '</span><span class="grow"></span>' +
+      (can ? '<button class="btn sun" data-act="buyfx" data-v="' + selFx.id + '">사기</button>' : '<span class="note">코인이 ' + (selFx.price - s.coins) + '개 더 필요해요</span>') + '</div>';
+  }
+  return '<section class="card deco"><div class="av">' + fxBack(pfx) + avatarImg(preview) + fxFront(pfx) + '</div><div class="pcard">' +
+    '<h2>' + (shop ? '상점' : '내 방') + '</h2><p class="note">' + (shop ? '코인으로 옷과 효과를 사요. 눌러서 미리 볼 수 있어요.' : '입고 싶은 옷과 켜고 싶은 효과를 눌러요. 다시 누르면 벗거나 꺼져요.') + '</p>' +
+    buy + '<h3 class="sech">옷</h3>' + (cards ? '<div class="grid">' + cards + '</div>' : '<p class="sub">아직 옷이 없어요. 상점에서 코인으로 사 보세요!</p>') +
+    '<h3 class="sech">효과</h3>' + (fxCards ? '<div class="grid">' + fxCards + '</div>' : '<p class="sub">아직 효과가 없어요. 상점에서 사 보세요!</p>') + '</div></section>';
 }
 
 /* ----- 별상점: 현실 보상. 바꿀 때는 부모님 비밀번호가 필요해요 ----- */
@@ -1172,7 +1288,7 @@ function startGame() {
   if (remain <= 0) { toast('오늘 코인을 다 모았어요'); return; }
   const n = Math.min(CFG.base, remain);
   const g = { queue: [], idx: 0, used: new Set(), reviewUsed: 0, sec: 0, phase: 'ask', sel: null, input: '', tries: 0, recorded: false, hint: 0, msg: '', qStart: Date.now(), tok: 0, results: [], coinNow: 0, res: null, combo: 0, retried: new Set(), lastPraise: '', sess: { reg: 0, ok: 0, wrong: 0, skip: 0, coin: 0, chal: 0, chalOk: 0, best: 0 } };
-  g.queue = buildBatch(s, n, n < CFG.base ? 1 : CFG.chalBase, g, t, Math.min(CFG.revBase, n));
+  g.queue = buildBatch(s, n, n < CFG.base ? 1 : CFG.chalBase, g, t, Math.min(CFG.revBase, n), missionQuotas(s, t));
   V.game = g; sfx.tap(); render(); window.scrollTo(0, 0);
 }
 function chalSecs() { const st = S().settings; return st.chalTimer === false ? 0 : Math.max(3, Number(st.chalSec) || CFG.chalSec); }
@@ -1249,7 +1365,7 @@ function advance() {
   if (g.idx >= g.queue.length && !limitReached()) {
     // 오늘 틀리거나 넘긴 문제를 게임이 끝나기 직전에 한 번 더 (코인 없음)
     const rt = [];
-    g.queue.forEach((x, i) => { if (!x.chal && !x.retry && (g.results[i] === 'wrong' || g.results[i] === 'skip') && !g.retried.has(x.key) && rt.length < CFG.retryMax) { rt.push(Object.assign({}, x, { retry: true, review: false })); g.retried.add(x.key); } });
+    ['wrong', 'skip'].forEach(kind => g.queue.forEach((x, i) => { if (!x.chal && !x.retry && g.results[i] === kind && !g.retried.has(x.key) && rt.length < CFG.retryMax) { rt.push(Object.assign({}, x, { retry: true, review: false })); g.retried.add(x.key); } }));
     g.queue = g.queue.concat(rt);
   }
   if (g.idx >= g.queue.length || limitReached()) { finishGame(); }
@@ -1355,9 +1471,19 @@ function picView(p, g) {
 function timerHtml(g) {
   const sec = chalSecs(); if (!sec || g.phase !== 'ask') return '';
   const el = Math.max(0, (Date.now() - g.qStart) / 1000), rem = Math.max(0, sec - el);
-  return '<div class="tbar" aria-hidden="true"><i style="animation-duration:' + sec + 's;animation-delay:-' + Math.min(el, sec).toFixed(2) + 's"></i></div>' +
+  return '<div class="tmr"><div class="tnum" id="tnum" data-sec="' + sec + '">' + Math.ceil(rem) + '</div>' +
+    '<div class="tbar" aria-hidden="true"><i style="animation-duration:' + sec + 's;animation-delay:-' + Math.min(el, sec).toFixed(2) + 's"></i></div></div>' +
     '<div class="tlw"><div class="tl t1" style="animation-delay:' + rem.toFixed(2) + 's">' + sec + '초 안에 맞히면 ' + CFG.coinChal + '코인!</div><div class="tl t2" style="animation-delay:' + rem.toFixed(2) + 's">시간이 지났어요. 맞히면 ' + CFG.coinChalSlow + '코인!</div></div>';
 }
+let TICK_LAST = -1;
+setInterval(() => {
+  const el = document.getElementById('tnum'), g = V.game;
+  if (!el || !g || g.phase !== 'ask') { TICK_LAST = -1; return; }
+  const sec = Number(el.dataset.sec) || 0, rem = Math.max(0, sec - (Date.now() - g.qStart) / 1000), n = Math.ceil(rem);
+  if (String(n) !== el.textContent) el.textContent = n;
+  el.classList.toggle('warn', n <= 3 && n > 0); el.classList.toggle('late', n <= 0);
+  if (n !== TICK_LAST) { if (n <= 3 && n > 0) sfx.tap(); TICK_LAST = n; }
+}, 150);
 function lineView(p, g) {
   const plus = p.op === '+', dir = plus ? 1 : -1, X = i => 20 + i * 40;
   let arcs = '';
@@ -1412,13 +1538,13 @@ function resultView() {
   const stars = Array.from({ length: ss.reg }, (_, i) => '<svg viewBox="0 0 24 24"><polygon points="' + starPts(12, 12.5, 11, 4.6) + '" fill="' + (i < ss.ok ? '#FFC83D' : '#EEF2F6') + '" stroke="' + (i < ss.ok ? '#D99A00' : '#C9D3DE') + '" stroke-width="1.5" stroke-linejoin="round"/></svg>').join('');
   const canMore = (CFG.dailyCap - (d.q || 0)) > 0 && !limitReached();
   const end = (CFG.dailyCap - (d.q || 0)) <= 0 ? '오늘 코인을 다 모았어요! 내일 또 만나요.' : limitReached() ? '오늘 게임 시간이 끝났어요.' : '';
-  return '<section class="card res"><div class="resav">' + avatarImg(s.costume) + '</div><h1>잘했어요!</h1><div class="stars">' + stars + '</div><div class="big-n">' + ss.ok + '<small style="font-size:.4em"> / ' + ss.reg + '</small></div><p style="font-weight:800">' + esc(r.praise || '') + '</p>' +
+  return '<section class="card res"><div class="resav">' + fxBack(s.fx) + avatarImg(s.costume) + fxFront(s.fx) + '</div><h1>잘했어요!</h1><div class="stars">' + stars + '</div><div class="big-n">' + ss.ok + '<small style="font-size:.4em"> / ' + ss.reg + '</small></div><p style="font-weight:800">' + esc(r.praise || '') + '</p>' +
     (r.best >= 3 ? '<div class="newb" style="background:#FFE7D6;color:#B5502B">최고 ' + r.best + '연속 정답!</div>' : '') + '<div class="gain">+' + ss.coin + ' ' + coinIc() + '<span class="note" style="font-family:var(--body)">이번 게임 코인' + (ss.chalOk ? ' (도전 ' + ss.chalOk + '개 포함)' : '') + '</span></div>' +
     (ss.wrong + ss.skip ? '<p class="note">다시 만날 문제 ' + (ss.wrong + ss.skip) + '개는 내일 또 나와요.</p>' : '') +
     (r.up ? '<div class="up">단계 ' + r.up + '로 올라갔어요!</div>' : '') +
     (r.badges || []).map(b => '<div class="newb">새 뱃지: ' + esc(b.name) + (b.reward ? ' · 코스튬 선물!' : '') + '</div>').join('') +
     (end ? '<div class="banner">' + end + '</div>' : '') +
-    '<div class="row" style="justify-content:center">' + (canMore ? '<button class="btn big sun" data-act="more">' + Math.min(CFG.extra, CFG.dailyCap - (d.q || 0)) + '문제 더 하기</button>' : '') + '<button class="btn big sky" data-act="deco-go">코스튬 보러 가기</button><button class="btn big" data-act="quit">끝내기</button></div></section>';
+    '<div class="row" style="justify-content:center">' + (canMore ? '<button class="btn big sun" data-act="more">' + Math.min(CFG.extra, CFG.dailyCap - (d.q || 0)) + '문제 더 하기</button>' : '') + '<button class="btn big sky" data-act="deco-go">상점 가기</button><button class="btn big" data-act="quit">끝내기</button></div></section>';
 }
 
 /* ===== 부모 화면 ===== */
@@ -1552,6 +1678,7 @@ function render() {
   if (key !== RV_KEY) { RV_KEY = key; revealBox().innerHTML = revealHtml(); }
   pinBox().innerHTML = pinHtml();
   window.scrollTo(0, y);
+  fxKick();
 }
 function wsSave() {
   const s = S(), W = V.ws, mins = Number(W.mins || 0), total = Math.floor(Number(W.total));
@@ -1586,11 +1713,24 @@ document.addEventListener('click', e => {
     case 'next': V.game.tok++; return advance();
     case 'more': return moreGame();
     case 'quit': return quitGame();
-    case 'deco-go': V.game = null; V.tab = 'shop'; D.sel = null; break;
+    case 'deco-go': V.game = null; V.tab = 'shop'; D.sel = null; D.fsel = null; break;
     case 'item':
       if (V.tab === 'deco') { wearItem(s, v); save(); sfx.tap(); }
       else D.sel = D.sel === v ? null : v;
       break;
+    case 'fxitem':
+      if (V.tab === 'deco') { wearFx(s, v); save(); sfx.tap(); }
+      else D.fsel = D.fsel === v ? null : v;
+      break;
+    case 'buyfx': {
+      const e = effectById(v);
+      if (buyFx(s, v)) {
+        D.fsel = null; sfx.coin();
+        const bd = checkBadges(s, today()); bd.forEach(b => toast('새 뱃지: ' + b.name));
+        save(); toast(e.name + ' 효과를 샀어요! 내 방에서 켜고 끌 수 있어요');
+      }
+      break;
+    }
     case 'buy': {
       const prev = s.costume;
       if (buyItem(s, v)) {
@@ -1710,6 +1850,71 @@ document.addEventListener('visibilitychange', () => {   // 앱이 백그라운�
   if (document.hidden) g.hid = Date.now();
   else if (g.hid) { g.qStart += Date.now() - g.hid; g.hid = 0; render(); }
 });
+/* ===== 효과 엔진: 아바타 위에 반짝이·눈 같은 움직임을 그려요. 효과 캔버스(.fxc/.fxb)가 화면에 있을 때만 돌아요 ===== */
+const FXSTATE = new WeakMap(), FXRATE = { sparkle: 9, heart: 2.4, snow: 9, bubble: 1.8, petal: 4 };
+let FX_RUN = false, FX_LAST = 0;
+const fr = (a, b) => a + Math.random() * (b - a);
+const FX_REDUCE = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fxStar(c, x, y, r, rot) { c.beginPath(); for (let i = 0; i < 8; i++) { const a = rot + i * Math.PI / 4, rr = i % 2 ? r * .28 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); c.fill(); }
+function fxHeart(c, x, y, s) { c.beginPath(); c.moveTo(x, y + s * .35); c.bezierCurveTo(x - s, y - s * .3, x - s * .55, y - s, x, y - s * .45); c.bezierCurveTo(x + s * .55, y - s, x + s, y - s * .3, x, y + s * .35); c.fill(); }
+function fxMake(kind, w, h, pre) {
+  const Y = a => pre ? fr(0, h) : a, pk = arr => arr[Math.floor(fr(0, arr.length))];
+  if (kind === 'sparkle') return { x: fr(.18, .82) * w, y: fr(.08, .92) * h, r: fr(5, 13), age: pre ? fr(0, 1) : 0, life: fr(1.4, 2.6), c: pk(['#FFD84D', '#FFFFFF', '#FFB3D1', '#9FDBFF']) };
+  if (kind === 'heart') return { x: fr(.15, .85) * w, y: Y(h + 10), r: fr(9, 18), vy: fr(38, 70), sw: fr(10, 26), ph: fr(0, 6.3), age: fr(0, 5), life: 99, c: pk(['#FF6F91', '#FF9AB5', '#FF4D6D']) };
+  if (kind === 'snow') return { x: fr(0, w), y: Y(-8), r: fr(2, 5.5), vy: fr(26, 55), sw: fr(6, 16), ph: fr(0, 6.3), age: fr(0, 5), life: 99 };
+  if (kind === 'bubble') return { x: fr(.1, .9) * w, y: Y(h + 20), r: fr(10, 26), vy: fr(24, 52), sw: fr(8, 20), ph: fr(0, 6.3), age: fr(0, 5), life: 99 };
+  if (kind === 'petal') return { x: fr(0, w), y: Y(-10), r: fr(6, 11), vy: fr(28, 48), vx: fr(6, 18), rot: fr(0, 6.3), vr: fr(-2, 2), sw: fr(6, 14), ph: fr(0, 6.3), age: fr(0, 5), life: 99, c: pk(['#FFB7D0', '#FFC9DC', '#FF9EC0']) };
+}
+function fxFrame(cv, now, dt) {
+  const kind = cv.dataset.fx, front = cv.classList.contains('fxc'), r = cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
+  if (r.width < 10 || r.height < 10) return;
+  let st = FXSTATE.get(cv);
+  if (!st || Math.abs(st.w - r.width) > 1 || Math.abs(st.h - r.height) > 1) {
+    cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+    st = { w: r.width, h: r.height, P: [], acc: 0 }; FXSTATE.set(cv, st);
+    if (front && ['snow', 'petal', 'heart', 'bubble'].indexOf(kind) >= 0) { const n = Math.round(FXRATE[kind] * (kind === 'heart' || kind === 'bubble' ? 9 : 11)); for (let i = 0; i < n; i++) st.P.push(fxMake(kind, st.w, st.h, true)); }
+  }
+  const c = cv.getContext('2d'), w = st.w, h = st.h; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+  if (!front) {   // 무지개는 아바타 뒤에
+    const cx = w / 2, cy = h * .62, cols = ['#FF6B6B', '#FFA94D', '#FFE066', '#8CE99A', '#74C0FC', '#9775FA'];
+    cols.forEach((col, i) => { c.beginPath(); c.arc(cx, cy, w * .46 - i * 10, Math.PI, 0); c.lineWidth = 11; c.strokeStyle = col; c.globalAlpha = .85; c.stroke(); });
+    c.globalAlpha = 1; return;
+  }
+  if (FX_REDUCE) return;
+  if (kind === 'rainbow') { const sh = Math.sin(now / 700) * .5 + .5; c.globalAlpha = .25 + sh * .35; c.fillStyle = '#fff'; fxStar(c, w * .2, h * .45, 8, now / 800); fxStar(c, w * .8, h * .4, 6, -now / 900); c.globalAlpha = 1; return; }
+  const P = st.P;
+  if (FXRATE[kind]) { st.acc += FXRATE[kind] * dt; while (st.acc >= 1) { st.acc -= 1; if (P.length < 160) P.push(fxMake(kind, w, h, false)); } }
+  if (kind === 'meteor' && P.length < 3 && Math.random() < .04) P.push({ x: fr(.4, 1.1) * w, y: fr(-.1, .3) * h, vx: -fr(380, 520), vy: fr(190, 260), len: fr(90, 150), age: 0, life: 1.1 });
+  for (const p of P) {
+    p.age += dt;
+    if (kind === 'sparkle') { const k = Math.sin(Math.PI * Math.min(p.age / p.life, 1)); c.globalAlpha = k; c.fillStyle = p.c; fxStar(c, p.x, p.y, p.r * (.5 + k * .7), p.age * 1.2); }
+    else if (kind === 'heart') { p.y -= p.vy * dt; c.globalAlpha = Math.max(0, Math.min(1, p.y / (h * .3))) * .9; c.fillStyle = p.c; fxHeart(c, p.x + Math.sin(p.age * 1.6 + p.ph) * p.sw, p.y, p.r); }
+    else if (kind === 'snow') { p.y += p.vy * dt; c.globalAlpha = .9; c.fillStyle = '#fff'; c.shadowColor = 'rgba(120,160,200,.6)'; c.shadowBlur = 4; c.beginPath(); c.arc(p.x + Math.sin(p.age * 1.3 + p.ph) * p.sw, p.y, p.r, 0, 6.3); c.fill(); c.shadowBlur = 0; }
+    else if (kind === 'bubble') {
+      p.y -= p.vy * dt; const x = p.x + Math.sin(p.age * 1.2 + p.ph) * p.sw, g = c.createRadialGradient(x - p.r * .35, p.y - p.r * .35, p.r * .1, x, p.y, p.r);
+      g.addColorStop(0, 'rgba(255,255,255,.85)'); g.addColorStop(.45, 'rgba(170,220,255,.18)'); g.addColorStop(1, 'rgba(255,170,230,.35)');
+      c.globalAlpha = .95; c.fillStyle = g; c.beginPath(); c.arc(x, p.y, p.r, 0, 6.3); c.fill(); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5; c.stroke();
+    }
+    else if (kind === 'petal') { p.y += p.vy * dt; p.x += p.vx * dt; p.rot += p.vr * dt; if (p.x > w + 20) p.x = -20; c.save(); c.translate(p.x + Math.sin(p.age * 1.4 + p.ph) * p.sw, p.y); c.rotate(p.rot); c.globalAlpha = .9; c.fillStyle = p.c; c.beginPath(); c.ellipse(0, 0, p.r, p.r * .55, 0, 0, 6.3); c.fill(); c.restore(); }
+    else if (kind === 'meteor') {
+      p.x += p.vx * dt; p.y += p.vy * dt; const a = Math.max(0, 1 - p.age / p.life), n = Math.hypot(p.vx, p.vy), dx = p.vx / n, dy = p.vy / n, g = c.createLinearGradient(p.x, p.y, p.x - dx * p.len, p.y - dy * p.len);
+      g.addColorStop(0, 'rgba(255,255,255,' + a + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.globalAlpha = 1; c.strokeStyle = g; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - dx * p.len, p.y - dy * p.len); c.stroke();
+      c.fillStyle = 'rgba(255,240,190,' + a + ')'; c.beginPath(); c.arc(p.x, p.y, 4, 0, 6.3); c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+  st.P = P.filter(p => p.age < p.life && p.y > -40 && p.y < h + 60 && p.x > -60 && p.x < w + 60);
+}
+function fxTick(now) {
+  const cs = document.querySelectorAll('canvas.fxc,canvas.fxb');
+  if (!cs.length) { FX_RUN = false; return; }
+  const dt = Math.min((now - FX_LAST) / 1000, .05); FX_LAST = now;
+  cs.forEach(cv => fxFrame(cv, now, dt));
+  requestAnimationFrame(fxTick);
+}
+function fxKick() { if (!FX_RUN && document.querySelector('canvas.fxc,canvas.fxb')) { FX_RUN = true; FX_LAST = performance.now(); requestAnimationFrame(fxTick); } }
+
 render();
 cloudInit();
 
