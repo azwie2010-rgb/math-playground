@@ -309,6 +309,27 @@ textarea{width:100%;font:inherit;border:2px solid var(--line);border-radius:12px
   .wk{grid-template-columns:minmax(0,1fr) 60px}
   .wk .bar{grid-column:1 / -1;order:3}
 }
+
+.pad.big .key{height:clamp(76px,min(14vw,13vh),116px);font-size:clamp(40px,8.4vw,66px);border-radius:24px}
+@media (orientation:landscape) and (max-height:520px){.pad.big .key{height:clamp(54px,19vh,82px);font-size:clamp(30px,8vh,50px)}}
+.tfs{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.tf{display:grid;grid-template-columns:repeat(5,auto);gap:5px;padding:7px;border:3px solid var(--line);border-radius:14px;background:#fff}
+.tc{display:block;width:clamp(22px,5.6vw,34px);aspect-ratio:1;border-radius:50%;box-sizing:border-box}
+.tc.k{background:var(--sky);border:2px solid var(--skyd)}.tc.n{background:var(--sun);border:2px solid var(--sund)}
+.tc.x{background:#EEF2F6;border:2px dashed #AAB6C2}.tc.e{border:2px dotted var(--line)}
+.bres{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:8px}
+.bres .bb{display:flex;align-items:flex-end;gap:10px}
+.bres .tb{display:grid;grid-template-rows:repeat(10,1fr);width:20px;height:96px;gap:2px;padding:3px;border-radius:8px;background:var(--sky);border:2px solid var(--skyd)}
+.bres .tb i{background:#fff;border-radius:3px;opacity:.85}
+.bres .ob{display:grid;grid-template-columns:repeat(5,18px);gap:4px}
+.bres .ob i{width:18px;height:18px;border-radius:50%;background:var(--sun);border:2px solid var(--sund);box-sizing:border-box}
+.mx{width:100%;border-collapse:collapse;font-size:14px}
+.mx th,.mx td{padding:7px 6px;text-align:center;border-bottom:1px solid var(--line)}
+.mx th:first-child,.mx td:first-child{text-align:left;font-weight:800}
+.mx td.low{background:#FFE7D6;color:#B5502B;font-weight:800}.mx td.na{color:var(--muted)}.mx td small{display:block;color:var(--muted);font-weight:600}
+.pickbox{border-radius:16px;background:var(--leafs);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.ulk{display:grid;gap:6px;background:var(--bg);border-radius:14px;padding:10px 12px;margin-top:6px;width:100%}
+.ulk .ok{color:var(--leafd);font-weight:800}.ulk .no{color:#B5502B;font-weight:800}
 canvas.fxb,canvas.fxc{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}canvas.fxb{z-index:0}.av img.avatar,.resav img.avatar{z-index:1}canvas.fxc{z-index:2}.sech{font-family:var(--disp);font-size:20px;margin:14px 0 6px}.item.fxi .fxic{height:96px;width:100%;display:flex;align-items:center;justify-content:center;background:var(--skys);border-radius:14px}
 </style>
 
@@ -342,17 +363,32 @@ const CFG = {
   pass: 0.9,       // 단계 올리기 정답률
   rvGap: [1, 3, 7], // 복습 간격(일): 틀린 당일(게임 끝 재도전) → 1일 → 3일 → 7일 → 졸업. 틀리면 1일부터 다시
   pin: '1012',     // 부모 화면·별 교환 비밀번호
-  chalGap: 3       // 도전 문제를 틀리면 다시 나오는 간격(일)
+  chalGap: 3,      // 도전 문제를 틀리면 다시 나오는 간격(일)
+  loopN: 3,        // 약점 복습 루프: 같은 약점 문제를 이만큼 맞히면 루프 끝
+  loopMax: 3,      // 한 게임에 들어가는 약점 루프 문제 최대 수 (복습 칸 안에서)
+  loopDays: 14,    // 약점 루프를 이 기간 안에 못 끝내면 접음
+  otherLvMax: 3,   // 지난 단계의 복습 문제는 한 게임에 같은 약점 하나만, 이만큼까지
+  skipN: 10,       // 확인 문제(단계 건너뛰기) 문항 수
+  skipOk: 9,       // 확인 문제 통과 정답 수
+  logMax: 250,     // 최근 풀이 기록 보관 수 (약점 리포트용)
+  chalSecBig: 20,  // 7단계부터는 도전 문제(두 자리 답·받아올림)가 나오므로 제한 시간을 최소 이 값으로
 };
-const MAX_LEVEL = 5;
+const MAX_LEVEL = 10;
+/* 단계 정의. pass: 해금 정답률(20문항 중) / blankMin: 해금 판정 20문항 안에 들어가야 하는 빈칸 문제 수
+   max: 수 범위 / types: 문제 형식 비중 / bpA: 빈칸이 첫째 수 자리에 올 확률 / ops: 나오는 계산 */
 const LEVELS = [
-  { n: 1, name: '10 이내 ±1~2' },
-  { n: 2, name: '10 이내 ±3' },
-  { n: 3, name: '10 이내 ±4~5' },
-  { n: 4, name: '합이 10이 되는 수 (보수)' },
-  { n: 5, name: '10 이내 자유 덧뺄셈' },
-  { n: 6, name: '받아올림 있는 덧셈 (예: 8+5)', soon: true }
+  { n: 1, name: '10 이내 ±1', pass: 0.9, blankMin: 4, max: 10, ops: '+-', bpA: 0, types: { eq: .3, pic: .2, blank: .3, line: .2 } },
+  { n: 2, name: '10 이내 +2', pass: 0.9, blankMin: 4, max: 10, ops: '+', bpA: 0, types: { eq: .3, pic: .2, blank: .3, line: .2 } },
+  { n: 3, name: '10 이내 −2 (홀수·수직선)', pass: 0.9, blankMin: 4, max: 10, ops: '-', bpA: 0, types: { eq: .2, pic: .15, blank: .25, line: .4 }, autoLine: true },
+  { n: 4, name: '10 이내 ±3', pass: 0.9, blankMin: 5, max: 10, ops: '+-', bpA: 0.2, types: { eq: .3, pic: .2, blank: .3, line: .2 } },
+  { n: 5, name: '합이 10이 되는 수 (10의 보수)', pass: 0.9, blankMin: 5, max: 10, ops: '+-', bpA: 0.2, types: { eq: .25, pic: .15, blank: .4, line: .2 } },
+  { n: 6, name: '10 이내 ±4~5', pass: 0.9, blankMin: 5, max: 10, ops: '+-', bpA: 0.2, types: { eq: .3, pic: .2, blank: .3, line: .2 } },
+  { n: 7, name: '10 이내 자유 덧·뺄셈 + 빈칸 채우기', pass: 0.85, blankMin: 6, max: 10, ops: '+-', bpA: 0.45, types: { eq: .25, pic: .1, blank: .4, line: .25 } },
+  { n: 8, name: '20 이내 ±1~3', pass: 0.85, blankMin: 6, max: 20, ops: '+-', bpA: 0.4, types: { eq: .55, blank: .45 } },
+  { n: 9, name: '받아올림 덧셈 입문 (예: 8+5)', pass: 0.85, blankMin: 6, max: 20, ops: '+', bpA: 0.4, types: { eq: .55, blank: .45 }, bundle: true },
+  { n: 10, name: '받아내림 뺄셈 입문 (예: 13−5)', pass: 0.85, blankMin: 6, max: 20, ops: '+-', bpA: 0.4, types: { eq: .55, blank: .45 }, bundle: true, note: '100까지의 수·자릿값 연결은 이어서 열 수 있게 준비해 뒀어요' }
 ];
+const levelDef = n => LEVELS[Math.max(1, Math.min(MAX_LEVEL, n || 1)) - 1];
 /* ===== 코스튬 목록 =====
    완성형 이미지 교체 방식입니다. 새 코스튬을 추가하려면
    1) PNG(1024×1536, 투명 배경, 정면 전신)를 public/assets/avatar/ 에 넣고
@@ -366,9 +402,9 @@ const COSTUMES = [
 ];
 /* 효과: 옷과 따로 하나 고를 수 있는 겹침 층. 모양은 ui.js의 fxDraw에서 그림. 새 효과는 여기 한 줄 + fxDraw 한 가지 */
 const EFFECTS = [
-  { id: 'sparkle', name: '반짝이', price: 40 }, { id: 'heart', name: '하트', price: 50 }, { id: 'snow', name: '눈', price: 50 },
-  { id: 'bubble', name: '비눗방울', price: 60 }, { id: 'petal', name: '꽃잎', price: 60 },
-  { id: 'rainbow', name: '무지개', price: 80 }, { id: 'meteor', name: '별똥별', price: 80 }
+  { id: 'sparkle', name: '반짝이', price: 20 }, { id: 'heart', name: '하트', price: 30 }, { id: 'bubble', name: '비눗방울', price: 30 },
+  { id: 'rainbow', name: '무지개', price: 50 }, { id: 'meteor', name: '별똥별', price: 50 },
+  { id: 'bolt', name: '번개', price: 80 }, { id: 'charge', name: '에너지 충전', price: 90 }, { id: 'fw', name: '불꽃놀이', price: 100 }
 ];
 const effectById = id => EFFECTS.find(e => e.id === id) || null;
 const costumeById = id => COSTUMES.find(c => c.id === id) || COSTUMES[0];
@@ -402,49 +438,76 @@ const rnd = n => Math.floor(Math.random() * n);
 const pick = a => a[rnd(a.length)];
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 const calc = (a, op, b) => (op === '+' ? a + b : a - b);
-function valid(a, op, b) { const c = calc(a, op, b); return a >= 0 && b >= 0 && a <= 10 && b <= 10 && c >= 0 && c <= 10; }
-function mk(t, a, op, b) {
-  const c = calc(a, op, b);
-  return { t: t, a: a, op: op, b: b, c: c, key: t + ':' + a + op + b, ans: t === 'blank' ? b : c };
+function valid(a, op, b, max) { max = max || 10; const c = calc(a, op, b); return a >= 0 && b >= 0 && a <= max && b <= max && c >= 0 && c <= max; }
+/* bp: 빈칸 문제에서 빈칸 자리 ('b' = 3+?=5 의 둘째 수, 'a' = ?+2=5 의 첫째 수) */
+function mk(t, a, op, b, bp) {
+  const c = calc(a, op, b), pos = t === 'blank' ? (bp === 'a' ? 'a' : 'b') : null;
+  const p = { t: t, a: a, op: op, b: b, c: c, key: t + ':' + a + op + b + (pos === 'a' ? '@a' : ''), ans: t === 'blank' ? (pos === 'a' ? a : b) : c };
+  if (pos) p.bp = pos;
+  return p;
 }
 function levelOf(a, op, b) {
-  const c = calc(a, op, b), m = op === '+' ? Math.min(a, b) : b;
-  if (m <= 2) return 1;
-  if ((op === '+' && c === 10) || (op === '-' && a === 10)) return 4;
-  if (m === 3) return 2;
-  if (m <= 5) return 3;
-  return 5;
+  const c = calc(a, op, b);
+  if (a > 10 || c > 10 || b > 10) {
+    if (op === '+' && a <= 9 && b <= 9 && c > 10) return 9;
+    if (op === '-' && a >= 11 && a <= 18 && b <= 9 && (a % 10) < b) return 10;
+    return 8;
+  }
+  const m = op === '+' ? Math.min(a, b) : b;
+  if ((op === '+' && c === 10) || (op === '-' && a === 10)) return 5;
+  if (m <= 1) return 1;
+  if (m === 2) return op === '+' ? 2 : 3;
+  if (m === 3) return 4;
+  if (m <= 5) return 6;
+  return 7;
 }
-function strip(p) { return { t: p.t, a: p.a, op: p.op, b: p.b, c: p.c, key: p.key, ans: p.ans, lv: p.lv }; }
-function makeProblem(t, a, op, b) {
-  if (a === null || b === null || !valid(a, op, b)) return null;
-  if (t === 'pic' && a < 1) return null;
-  const p = mk(t, a, op, b); p.lv = levelOf(a, op, b); return p;
+function strip(p) { const o = { t: p.t, a: p.a, op: p.op, b: p.b, c: p.c, key: p.key, ans: p.ans, lv: p.lv }; if (p.bp) o.bp = p.bp; return o; }
+function makeProblem(t, a, op, b, max, bp) {
+  if (a === null || b === null || !valid(a, op, b, max || 10)) return null;
+  if (t === 'pic' && (a < 1 || a > 10 || b > 10)) return null;
+  if (t === 'line' && (a > 10 || b > 10 || calc(a, op, b) > 10)) return null;
+  const p = mk(t, a, op, b, bp); p.lv = levelOf(a, op, b); return p;
 }
+/* 단계별 식 만들기 */
 function genEq(level) {
+  const R = x => Math.random() < x;
   for (let i = 0; i < 300; i++) {
-    let a, b, op = Math.random() < 0.5 ? '+' : '-';
-    if (level <= 3) {
-      b = level === 1 ? pick([1, 2]) : level === 2 ? 3 : pick([4, 5]);
-      a = op === '+' ? 1 + rnd(10 - b) : b + rnd(11 - b);
-    } else if (level === 4) {
-      if (op === '+') { a = 1 + rnd(9); b = 10 - a; } else { a = 10; b = 1 + rnd(9); }
-    } else { a = rnd(11); b = 1 + rnd(10); }
-    if (valid(a, op, b)) return { a: a, op: op, b: b };
+    let a, b, op = R(0.5) ? '+' : '-';
+    switch (level) {
+      case 1: b = 1; if (R(0.25) && op === '+') { b = rnd(9); a = 1; } else a = op === '+' ? rnd(10) : 1 + rnd(10); break;
+      case 2: op = '+'; if (R(0.7)) { b = 2; a = rnd(9); } else { a = 2; b = 2 + rnd(7); } break;
+      case 3: op = '-'; b = 2; a = R(0.7) ? pick([3, 5, 7, 9]) : pick([2, 4, 6, 8, 10]); break;
+      case 4: if (op === '+') { if (R(0.3)) { a = 3; b = 3 + rnd(5); } else { b = 3; a = rnd(8); } } else { b = 3; a = 3 + rnd(8); } break;
+      case 5: if (op === '+') { a = 1 + rnd(9); b = 10 - a; } else { a = 10; b = 1 + rnd(9); } break;
+      case 6: b = pick([4, 5]); a = op === '+' ? 1 + rnd(10 - b) : b + rnd(11 - b); break;
+      case 7: a = rnd(11); b = 1 + rnd(10); break;
+      case 8: b = 1 + rnd(3); if (op === '+') a = R(0.75) ? 10 + rnd(11 - b) : 3 + rnd(8); else a = R(0.75) ? 10 + b + rnd(11 - b) : 3 + rnd(8); break;
+      case 9: op = '+'; a = 2 + rnd(8); b = 2 + rnd(8); if (a + b <= 10 || a + b > 18) continue; break;
+      default:
+        if (R(0.25)) { op = '+'; a = 2 + rnd(8); b = 2 + rnd(8); if (a + b <= 10 || a + b > 18) continue; }
+        else { op = '-'; a = 11 + rnd(8); b = 2 + rnd(8); if ((a % 10) >= b || a - b < 2) continue; }
+    }
+    if (valid(a, op, b, levelDef(level).max)) return { a: a, op: op, b: b };
   }
   return { a: 1, op: '+', b: 1 };
 }
 function pickType(level) {
-  const r = Math.random();
-  if (level === 4) return r < 0.4 ? 'blank' : r < 0.65 ? 'eq' : r < 0.8 ? 'pic' : 'line';
-  return r < 0.4 ? 'eq' : r < 0.6 ? 'pic' : r < 0.8 ? 'blank' : 'line';
+  const w = levelDef(level).types, ks = Object.keys(w);
+  let r = Math.random() * ks.reduce((x, k) => x + w[k], 0);
+  for (const k of ks) { if (r < w[k]) return k; r -= w[k]; }
+  return ks[0];
 }
 function genProblem(level, type, op) {
-  for (let i = 0; i < 300; i++) {
-    const e = genEq(level), t = type || pickType(level);
-    if (op && e.op !== op) continue;
-    const p = makeProblem(t, e.a, e.op, e.b);
-    if (p) { p.lv = level; return p; }
+  const L = levelDef(level);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < 300; i++) {
+      const e = genEq(level);
+      if (pass === 0 && op && e.op !== op) continue;
+      let t = type && L.types[type] !== undefined ? type : null;   // 이 단계에 없는 형식(예: 20 이내의 수직선)은 요청해도 내지 않음
+      t = t || pickType(level);
+      const p = makeProblem(t, e.a, e.op, e.b, L.max, t === 'blank' && Math.random() < L.bpA ? 'a' : 'b');
+      if (p) { p.lv = level; return p; }
+    }
   }
   return makeProblem('eq', 1, '+', 1);
 }
@@ -455,7 +518,7 @@ function genChallenge(level) {
 }
 function probText(p) {
   const o = p.op === '-' ? '−' : '+';
-  if (p.t === 'blank') return p.a + ' ' + o + ' ? = ' + p.c;
+  if (p.t === 'blank') return p.bp === 'a' ? '? ' + o + ' ' + p.b + ' = ' + p.c : p.a + ' ' + o + ' ? = ' + p.c;
   if (p.t === 'pic') return '그림 ' + p.a + ' ' + o + ' ' + p.b;
   if (p.t === 'line') return '수직선 ' + p.a + ' ' + o + ' ' + p.b + ' = ?';
   return p.a + ' ' + o + ' ' + p.b + ' = ?';
@@ -508,7 +571,7 @@ function redeemReward(S, id, today) {
 function freshKid(name) {
   return {
     name: name, level: 1, coins: 0, totalCoins: 0, owned: ['base'], costume: 'base', ownedFx: [], fx: '',
-    days: {}, hist: [], reviews: {}, chal: {}, errs: {}, cat: {}, worksheets: [],
+    days: {}, hist: [], reviews: {}, chal: {}, errs: {}, cat: {}, worksheets: [], lvVer: 2, loops: {}, log: [], mx: {}, checks: [],
     badges: {}, weeksDone: {}, maxStreak: 0,
     stats: { games: 0, perfect: 0, challengeOk: 0, graduated: 0, bought: 0 },
     lastGame: null,
@@ -529,6 +592,61 @@ function comboBonus(S, today, combo) {
   S.coins += CFG.comboBonus; S.totalCoins += CFG.comboBonus; d.coins += CFG.comboBonus;
   return CFG.comboBonus;
 }
+/* ===== 약점 태그: 연산 종류 × 빈칸 여부 (단계 전체가 아니라 이 조합 단위로 기록) ===== */
+let LAST_LOG = null;
+const lastLog = () => LAST_LOG;
+const tagOf = p => p.op + ':' + (p.t === 'blank' ? 'blank' : 'num');
+const TAG_NAME = { '+:num': '덧셈 · 숫자식', '+:blank': '덧셈 · 빈칸', '-:num': '뺄셈 · 숫자식', '-:blank': '뺄셈 · 빈칸' };
+const OPN = { '+': '덧셈', '-': '뺄셈' };
+/* 세부 형식: 숫자식 / 빈칸(둘째 수) / 빈칸(첫째 수) / 그림 / 수직선 */
+const kindOf = p => p.t === 'blank' ? (p.bp === 'a' ? 'blankA' : 'blankB') : p.t;
+const KIND_NAME = { eq: '숫자식', blankB: '빈칸 (3+?=5)', blankA: '빈칸 (?+2=5)', pic: '그림', line: '수직선' };
+const KINDS = ['eq', 'blankB', 'blankA', 'pic', 'line'];
+function bumpMx(S, p, ok) {
+  S.mx = S.mx || {};
+  [['k:' + p.op + ':' + kindOf(p)], ['par:' + p.op + ':' + (p.a % 2 ? 'odd' : 'even')]].forEach(ks => {
+    const c = S.mx[ks[0]] || (S.mx[ks[0]] = { ok: 0, n: 0 }); c.n++; if (ok) c.ok++;
+  });
+}
+function tagLabel(tag) { return TAG_NAME[tag] || tag; }
+/* 옛 5단계 → 새 10단계. 저장된 문제의 단계 번호도 새 기준으로 다시 매김 */
+const OLD_LEVEL_MAP = { 1: 1, 2: 4, 3: 5, 4: 7, 5: 7 };
+function migrateLevels(S) {
+  if (S.lvVer === 2) { S.loops = S.loops || {}; S.log = S.log || []; S.mx = S.mx || {}; S.checks = S.checks || []; return S; }
+  S.lvOld = S.level;   // 이전 버전으로 되돌릴 때 쓰는 옛 단계
+  S.level = OLD_LEVEL_MAP[S.level] || 1;
+  S.hist = []; S.lvVer = 2; S.loops = {}; S.log = S.log || []; S.mx = S.mx || {}; S.checks = [];
+  const fix = p => { if (p && typeof p.a === 'number') p.lv = levelOf(p.a, p.op, p.b); };
+  Object.values(S.reviews || {}).forEach(r => fix(r.p));
+  Object.values(S.chal || {}).forEach(r => fix(r.p));
+  Object.values(S.errs || {}).forEach(r => fix(r.p));
+  (S.worksheets || []).forEach(w => (w.wrong || []).forEach(fix));
+  Object.keys(S.cat || {}).forEach(k => { if (k.indexOf('lv:') === 0) delete S.cat[k]; });
+  return S;
+}
+/* 효과 목록이 바뀐 뒤(눈·꽃잎 삭제): 없어진 효과는 정리 */
+function migrateEffects(S) {
+  S.ownedFx = (S.ownedFx || []).filter(id => !!effectById(id));
+  if (S.fx && !effectById(S.fx)) S.fx = '';
+  return S;
+}
+/* 오류 원인 추정 (입력값과 정답을 비교해 가장 그럴듯한 한 가지) */
+function guessErr(p, inp, outcome) {
+  if (outcome === 'skip' || inp === null || inp === undefined) return '넘김';
+  const ans = p.ans, d = inp - ans;
+  if (p.t === 'blank') {
+    if (inp === p.c) return '빈칸에 결과를 씀';
+    if (p.bp === 'a' ? inp === p.b : inp === p.a) return '주어진 수를 그대로 씀';
+  }
+  if (d === -1 && p.op === '-' && p.a % 2 === 1) return '홀수에서 한 칸 더 건너뜀';
+  if (d === 1 || d === -1) return '한 칸 차이 (세기 실수)';
+  const other = p.t === 'blank' ? null : (p.op === '+' ? p.a - p.b : p.a + p.b);
+  if (other !== null && inp === other) return '덧·뺄셈을 바꿔 계산';
+  if (p.t !== 'blank' && (inp === p.a || inp === p.b)) return '주어진 수를 그대로 씀';
+  if (Math.abs(d) === 10) return '10 묶음 실수';
+  if (Math.abs(d) <= 2) return '세기 실수 (±2)';
+  return '기타';
+}
 function bump(S, key, ok) { const c = S.cat[key] || (S.cat[key] = { ok: 0, n: 0 }); c.n++; if (ok) c.ok++; }
 
 /* ===== 게임 출제 ===== */
@@ -546,14 +664,53 @@ function hardness(p) {
   const tr = { pic: 0, line: 1, eq: 2, blank: 3 }[p.t] || 0;
   return p.lv * 10 + tr * 2.2 + (p.op === '-' ? 2 : 0) + Math.max(p.a, p.b) / 10 + Math.random() * 0.4;
 }
+/* 약점 루프 문제 한 개 만들기: 그 단계(lv)의 규칙으로, 연산과 빈칸 여부만 맞춤 */
+function genLoopProblem(lp) {
+  const op = lp.tag.charAt(0), blank = lp.tag.slice(2) === 'blank';
+  for (let i = 0; i < 40; i++) {
+    const p = genProblem(lp.lv || 1, blank ? 'blank' : null, op);
+    if (p.op === op && (p.t === 'blank') === blank) return p;
+  }
+  return null;
+}
 function buildBatch(S, nReg, nChal, game, today, nReview, quotas) {
   const used = game.used, items = [];
-  const left = Math.max(0, nReview === undefined ? CFG.revBase : nReview);
-  const due = Object.values(S.reviews)
-    .filter(r => r.due <= today && !used.has(r.p.key))
-    .sort((x, y) => (x.due < y.due ? -1 : x.due > y.due ? 1 : 0))
-    .slice(0, Math.min(left, nReg));
-  due.forEach(r => { items.push(Object.assign({}, r.p, { review: true })); used.add(r.p.key); });
+  let left = Math.min(Math.max(0, nReview === undefined ? CFG.revBase : nReview), nReg);
+  S.loops = S.loops || {};
+  Object.keys(S.loops).forEach(k => { if (diffDays(today, S.loops[k].since) > CFG.loopDays) delete S.loops[k]; });
+  /* 1) 같은 단계의 복습 문제 (약점 루프가 있으면 한 칸은 루프에 남겨 둠) */
+  const loops = Object.values(S.loops).sort((x, y) => (x.since < y.since ? -1 : x.since > y.since ? 1 : 0));
+  const due = Object.values(S.reviews).filter(r => r.due <= today && !used.has(r.p.key))
+    .sort((x, y) => (x.due < y.due ? -1 : x.due > y.due ? 1 : 0));
+  const isSame = r => r.ws || (r.p.lv || 0) === S.level;   // 워크지에서 입력한 오답은 단계와 상관없이 예전처럼 바로 복습
+  const same = due.filter(isSame), other = due.filter(r => !isSame(r));
+  same.slice(0, Math.max(0, left - (loops.length ? 1 : 0))).forEach(r => { items.push(Object.assign({}, r.p, { review: true })); used.add(r.p.key); left--; });
+  /* 2) 약점 루프: 틀린 조합(연산×빈칸 여부)만 짧게, 그 단계의 문제로 */
+  loops.forEach(lp => {
+    let g = 0, got = 0;
+    while (left > 0 && got < lp.left && items.filter(x => x.loop).length < CFG.loopMax && g++ < 80) {
+      const p = genLoopProblem(lp);
+      if (!p || used.has(p.key) || S.reviews[p.key]) continue;
+      used.add(p.key); items.push(Object.assign(p, { review: true, loop: lp.id })); left--; got++;
+    }
+  });
+  same.filter(r => !used.has(r.p.key)).slice(0, left).forEach(r => { items.push(Object.assign({}, r.p, { review: true })); used.add(r.p.key); left--; });
+  /* 3) 지난 단계 복습은 한 가지 약점만 조금 (다른 단계 복습 풀에 섞이지 않게) */
+  if (left > 0 && other.length) {
+    const grp = {};
+    other.forEach(r => { const k = tagOf(r.p) + '@' + (r.p.lv || 0); (grp[k] = grp[k] || []).push(r); });
+    const best = Object.values(grp).sort((x, y) => y.length - x.length)[0];
+    best.slice(0, Math.min(left, CFG.otherLvMax)).forEach(r => { items.push(Object.assign({}, r.p, { review: true })); used.add(r.p.key); left--; });
+  }
+  /* 해금 판정 20문항에 빈칸이 모자라면, 그만큼 이번 묶음에 빈칸을 더 넣는다 (형식 가중치 조절) */
+  quotas = (quotas || []).slice();
+  if (!game.check) {
+    const st = unlockStatus(S);
+    if (st.blankNeed > 0) {
+      const bq = Math.min(st.blankNeed, Math.ceil(nReg * 0.5)), ex = quotas.find(q => q.t === 'blank' && !q.op);
+      if (ex) ex.n = Math.max(ex.n, bq); else quotas.push({ t: 'blank', n: bq });
+    }
+  }
   /* 오늘 미션이 문제 종류를 요구하면, 처음 묶음 안에 그 종류를 미션 개수보다 1개 더 확정으로 넣는다 (복습 문제도 같은 종류면 센다) */
   const forced = [], hit = (p, q) => (q.t ? p.t === q.t : true) && (q.op ? p.op === q.op : true);
   (quotas || []).forEach(q => {
@@ -600,7 +757,7 @@ function buildBatch(S, nReg, nChal, game, today, nReview, quotas) {
 }
 
 /* outcome: 'ok'(처음에 맞힘) | 'wrong'(처음에 틀림) | 'skip'(넘김). 코인을 돌려줌 */
-function applyResult(S, p, outcome, today, noCoin, chalCoin) {
+function applyResult(S, p, outcome, today, noCoin, chalCoin, info) {
   const d = dayRec(S, today), ok = outcome === 'ok';
   let coins = 0;
   d.studied = true;
@@ -610,15 +767,32 @@ function applyResult(S, p, outcome, today, noCoin, chalCoin) {
     if (ok) { coins = noCoin ? 0 : (chalCoin === undefined ? CFG.coinChal : chalCoin); S.stats.challengeOk++; d.chalOk++; delete S.chal[p.key]; }
     else S.chal[p.key] = { p: strip(p), due: addDays(today, CFG.chalGap) };
   } else {
-    d.q++;
-    if (ok) {
+    const chk = !!(info && info.check);   // 확인 문제: 코인 없음, 하루 문제 수·미션에 안 셈 (단계 기록·약점 기록은 그대로)
+    if (!chk) d.q++;
+    if (ok && !chk) {
       d.typeOk = d.typeOk || {}; d.opOk = d.opOk || {};
       d.typeOk[p.t] = (d.typeOk[p.t] || 0) + 1; d.opOk[p.op] = (d.opOk[p.op] || 0) + 1;
       if (!noCoin) d.nhOk = (d.nhOk || 0) + 1;
     }
-    if (ok) { d.ok++; if (!noCoin && d.regCoins < CFG.dailyCap) { coins = CFG.coinOk; d.regCoins++; } }
+    if (ok && !chk) { d.ok++; if (!noCoin && d.regCoins < CFG.dailyCap) { coins = CFG.coinOk; d.regCoins++; } }
     bump(S, 'op:' + p.op, ok); bump(S, 'type:' + p.t, ok); bump(S, 'lv:' + p.lv, ok);
-    if (!p.review) { S.hist.push({ ok: ok }); if (S.hist.length > 60) S.hist.shift(); }
+    bumpMx(S, p, ok);
+    /* 약점 루프: 틀리거나 넘기면 그 조합(연산×빈칸 여부)만 짧게 다시 연습. 루프 문제를 맞히면 하나씩 줄어듦 */
+    S.loops = S.loops || {};
+    const tag = tagOf(p), lid = tag + '@' + (p.lv || 0);
+    if (!ok) {
+      if (p.loop) { /* 루프 문제를 또 틀림: 남은 수는 그대로 */ }
+      else if (S.loops[lid]) S.loops[lid].left = CFG.loopN;
+      else S.loops[lid] = { id: lid, tag: tag, lv: p.lv || 0, left: CFG.loopN, since: today };
+    } else if (p.loop && S.loops[p.loop]) { if (--S.loops[p.loop].left <= 0) delete S.loops[p.loop]; }
+    S.log = S.log || [];
+    const inf = info || {};
+    const ent = { d: today, t: p.t, a: p.a, op: p.op, b: p.b, lv: p.lv, o: outcome, i: inf.input === undefined ? null : inf.input, ms: Math.round(inf.ms || 0), h: inf.hint || 0, lh: inf.lh ? 1 : 0, rv: p.review ? 1 : 0 };
+    if (p.bp) ent.bp = p.bp;
+    if (!ok) ent.et = guessErr(p, ent.i, outcome);
+    S.log.push(ent); if (S.log.length > CFG.logMax) S.log.splice(0, S.log.length - CFG.logMax);
+    LAST_LOG = ent;
+    if (!p.review) { S.hist.push({ ok: ok, t: p.t }); if (S.hist.length > 60) S.hist.shift(); }
     if (p.review) {
       const rv = S.reviews[p.key];
       if (rv) {
@@ -629,7 +803,7 @@ function applyResult(S, p, outcome, today, noCoin, chalCoin) {
         } else { rv.stage = 0; rv.due = addDays(today, CFG.rvGap[0]); }
       }
     } else if (!ok) {
-      S.reviews[p.key] = { p: strip(p), stage: 0, due: addDays(today, CFG.rvGap[0]) };
+      S.reviews[p.key] = { p: strip(p), stage: 0, due: addDays(today, CFG.rvGap[0]), tag: tagOf(p) };
     }
     if (!ok) {
       const e = S.errs[p.key] || (S.errs[p.key] = { p: strip(p), n: 0, last: today });
@@ -640,11 +814,37 @@ function applyResult(S, p, outcome, today, noCoin, chalCoin) {
   return coins;
 }
 
+/* 단계 해금 현황: 최근 20문항 정답 수 + 그 안의 빈칸 문제 수 */
+function unlockStatus(S) {
+  const L = levelDef(S.level), w = S.hist.slice(-CFG.win);
+  const ok = w.filter(x => x.ok).length, blank = w.filter(x => x.t === 'blank').length;
+  const need = Math.ceil(CFG.win * L.pass - 1e-9);
+  const room = CFG.win - w.length;                       // 아직 채워야 하는 칸 (창이 가득 차면 0)
+  return {
+    level: S.level, n: w.length, win: CFG.win, ok: ok, need: need, pass: L.pass,
+    blank: blank, blankMin: L.blankMin, blankOk: blank >= L.blankMin,
+    blankNeed: Math.max(0, L.blankMin - blank), full: w.length >= CFG.win, room: room,
+    last: S.level >= MAX_LEVEL,
+    can: S.level < MAX_LEVEL && w.length >= CFG.win && ok >= need && blank >= L.blankMin
+  };
+}
 function checkLevelUp(S) {
-  const w = S.hist.slice(-CFG.win);
-  if (S.level < MAX_LEVEL && w.length >= CFG.win && w.filter(x => x.ok).length / w.length >= CFG.pass) {
-    S.level++; S.hist = []; return S.level;
-  }
+  if (unlockStatus(S).can) { S.level++; S.hist = []; return S.level; }
+  return null;
+}
+/* 확인 문제로 건너뛰기: 최근 10문항을 잘 풀고 있을 때 권함. 부모님은 언제든 시작할 수 있음 */
+function skipStatus(S) {
+  const w = S.hist.slice(-CFG.skipN), ok = w.filter(x => x.ok).length;
+  const st = unlockStatus(S);
+  return { eligible: S.level < MAX_LEVEL && !st.can && w.length >= CFG.skipN && ok >= CFG.skipOk, n: w.length, ok: ok };
+}
+/* 확인 문제 결과 처리. total 문항 중 ok 개 맞힘 */
+function finishCheck(S, ok, total, today) {
+  const L = levelDef(S.level), passed = total >= CFG.skipN && ok >= CFG.skipOk;
+  S.checks = S.checks || [];
+  S.checks.push({ d: today, lv: S.level, ok: ok, total: total, passed: passed });
+  if (S.checks.length > 30) S.checks.shift();
+  if (passed && S.level < MAX_LEVEL) { S.level++; S.hist = []; return S.level; }
   return null;
 }
 
@@ -653,7 +853,7 @@ function saveWorksheet(S, ws) {
   const wr = ws.wrong, total = ws.total;
   S.worksheets.push({ id: Date.now() + Math.floor(Math.random() * 1000), date: ws.date, mins: ws.mins, total: total, wrong: wr.map(strip) });
   wr.forEach(p => {
-    S.reviews[p.key] = { p: strip(p), stage: 0, due: addDays(ws.date, CFG.rvGap[0]) };
+    S.reviews[p.key] = { p: strip(p), stage: 0, due: addDays(ws.date, CFG.rvGap[0]), ws: true };
     const e = S.errs[p.key] || (S.errs[p.key] = { p: strip(p), n: 0, last: ws.date });
     e.n++; e.last = ws.date;
   });
@@ -661,8 +861,8 @@ function saveWorksheet(S, ws) {
   d.ws++; d.wsMin += ws.mins; d.wsTotal += total; d.wsWrong += wr.length; d.studied = true;
   const n = Math.min(CFG.win, total);
   const wn = Math.round(wr.length / total * n), on = n - wn;
-  for (let i = 0; i < wn; i++) S.hist.push({ ok: false });
-  for (let i = 0; i < on; i++) S.hist.push({ ok: true });
+  for (let i = 0; i < wn; i++) S.hist.push({ ok: false, t: (wr[i % Math.max(1, wr.length)] || {}).t });
+  for (let i = 0; i < on; i++) S.hist.push({ ok: true, t: '?' });
   if (S.hist.length > 60) S.hist = S.hist.slice(-60);
   return checkLevelUp(S);
 }
@@ -691,9 +891,15 @@ const MIS = {
 const MIS_POOL = ['ok8', 'chal1', 'cb5', 'nh5', 'sub4', 'line2', 'pic3', 'blank3', 'fast'];
 function seedOf(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function seededRand(seed) { let a = seed; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+/* 지금 단계에서 실제로 나올 수 있는 문제 종류만 미션으로 뽑는다 (예: 20 이내에는 수직선·그림이 없음) */
+function misAvail(id, level) {
+  const q = MIS[id].quota; if (!q) return true;
+  const L = levelDef(level);
+  return (!q.t || L.types[q.t] !== undefined) && (!q.op || L.ops.indexOf(q.op) >= 0);
+}
 function pickMissions(S, today) {
   const yest = (S.days[addDays(today, -1)] || {}).mis || [];
-  let pool = MIS_POOL.filter(id => id !== 'fast' || (S.settings && S.settings.chalTimer !== false));
+  let pool = MIS_POOL.filter(id => (id !== 'fast' || (S.settings && S.settings.chalTimer !== false)) && misAvail(id, S.level));
   const fresh = pool.filter(id => yest.indexOf(id) < 0);
   if (fresh.length >= 2) pool = fresh;
   const r = seededRand(seedOf(today)), out = [];
@@ -749,6 +955,11 @@ const BADGES = [
   { id: 'l3', name: '단계 3', desc: '단계 3에 올랐어요', test: S => S.level >= 3 },
   { id: 'l4', name: '단계 4', desc: '단계 4에 올랐어요', test: S => S.level >= 4 },
   { id: 'l5', name: '단계 5', desc: '단계 5에 올랐어요', test: S => S.level >= 5 },
+  { id: 'l6', name: '단계 6', desc: '단계 6에 올랐어요', test: S => S.level >= 6 },
+  { id: 'l7', name: '단계 7', desc: '단계 7에 올랐어요', test: S => S.level >= 7 },
+  { id: 'l8', name: '단계 8', desc: '단계 8에 올랐어요', test: S => S.level >= 8 },
+  { id: 'l9', name: '단계 9', desc: '단계 9에 올랐어요', test: S => S.level >= 9 },
+  { id: 'l10', name: '단계 10', desc: '단계 10에 올랐어요', test: S => S.level >= 10 },
   { id: 'c5', name: '도전왕', desc: '도전 문제 5개를 맞혔어요', test: S => S.stats.challengeOk >= 5 },
   { id: 'g5', name: '복습 마스터', desc: '복습 문제 5개를 졸업시켰어요', test: S => S.stats.graduated >= 5 },
   { id: 'coin100', name: '코인 100개', desc: '코인을 모두 100개 모았어요', test: S => S.totalCoins >= 100 },
@@ -821,6 +1032,50 @@ function weakness(S) {
     key: k, label: lab[k] || k, n: S.cat[k].n, pct: Math.round(S.cat[k].ok / S.cat[k].n * 100), group: k.split(':')[0]
   }));
 }
+/* 세부 약점 매트릭스: 연산 × 문제 형식(빈칸 위치·그림·수직선 포함), 연산 × 시작 수 홀짝 */
+function matrix(S) {
+  const mx = S.mx || {}, cell = k => { const c = mx[k]; return c && c.n ? { ok: c.ok, n: c.n, pct: Math.round(c.ok / c.n * 100) } : null; };
+  return {
+    kinds: KINDS.map(k => ({ id: k, name: KIND_NAME[k] })),
+    rows: ['+', '-'].map(op => ({ op: op, name: OPN[op], cells: KINDS.map(k => cell('k:' + op + ':' + k)) })),
+    par: ['+', '-'].map(op => ({ op: op, name: OPN[op], odd: cell('par:' + op + ':odd'), even: cell('par:' + op + ':even') }))
+  };
+}
+function median(a) { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; }
+/* 평균 대신 중앙값 풀이 시간(맞힌 문제만), 힌트 없이 첫 시도에 맞힌 순수 정답률 — 최근 n문제 기록 기준 */
+function attemptStats(S, n) {
+  const L = (S.log || []).slice(-(n || 100));
+  const oks = L.filter(x => x.o === 'ok'), ms = oks.map(x => x.ms).filter(v => v > 0);
+  const med = median(ms);
+  return {
+    n: L.length, medianSec: med === null ? null : Math.round(med / 100) / 10,
+    acc: L.length ? Math.round(oks.length / L.length * 100) : null,
+    pure: L.length ? Math.round(L.filter(x => x.o === 'ok' && !x.h).length / L.length * 100) : null,
+    hinted: L.filter(x => x.h).length
+  };
+}
+const entryProb = e => { const p = mk(e.t, e.a, e.op, e.b, e.bp); p.lv = e.lv; return p; };
+function recentWrongs(S, n) {
+  return (S.log || []).filter(x => x.o === 'wrong').slice(-(n || 5)).reverse().map(e => {
+    const p = entryProb(e);
+    return { d: e.d, text: probText(p), input: e.i, ans: p.ans, sec: Math.round(e.ms / 100) / 10, lineHint: !!e.lh, hint: e.h, et: e.et || '기타' };
+  });
+}
+/* 오늘의 3분 복습: 연산×형식 조합 중 정답률이 가장 낮은 한 가지 (3문제 이상 푼 조합만) */
+function reviewPick(S) {
+  const m = matrix(S);
+  let best = null;
+  m.rows.forEach(r => r.cells.forEach((c, i) => {
+    if (!c || c.n < 3) return;
+    if (!best || c.pct < best.pct || (c.pct === best.pct && c.n > best.n)) best = { op: r.op, opName: r.name, kind: KINDS[i], kindName: KIND_NAME[KINDS[i]], ok: c.ok, n: c.n, pct: c.pct };
+  }));
+  if (!best) return null;
+  const pr = m.par.find(x => x.op === best.op);
+  if (pr && pr.odd && pr.even && pr.odd.n >= 3 && pr.even.n >= 3 && pr.even.pct - pr.odd.pct >= 20) best.note = '특히 홀수에서 시작하는 ' + best.opName + '이 약해요 (' + pr.odd.pct + '%)';
+  else if (pr && pr.odd && pr.even && pr.odd.n >= 3 && pr.even.n >= 3 && pr.odd.pct - pr.even.pct >= 20) best.note = '특히 짝수에서 시작하는 ' + best.opName + '이 약해요 (' + pr.even.pct + '%)';
+  best.count = 6;
+  return best;
+}
 function secToday(S, today) { return S.days[today] ? S.days[today].sec : 0; }
 
 /* ===== 시연 데이터 ===== */
@@ -851,7 +1106,7 @@ function seedDemo(S, today) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, LEVELS, TYPE_NAME, totalStars, defaultShop, migrateShop, starsAvail, redeemReward, COSTUMES, EFFECTS, effectById, buyFx, wearFx, missionQuotas, MIS, costumeById, migrateCostumes, weakScore, MAX_LEVEL, freshKid, dayRec, buildBatch, applyResult, comboBonus, checkLevelUp, saveWorksheet, streakOf, dailyMissions, weeklyMissions, checkBadges, buyItem, wearItem, makeProblem, genProblem, genChallenge, levelOf, addDays, dkey, monthReport, series, weakness, seedDemo, probText };
+  module.exports = { pickMissions, lastLog, tagOf, tagLabel, TAG_NAME, KIND_NAME, KINDS, kindOf, guessErr, migrateLevels, migrateEffects, unlockStatus, skipStatus, finishCheck, levelDef, matrix, attemptStats, recentWrongs, reviewPick, genLoopProblem, misAvail, CFG, LEVELS, TYPE_NAME, totalStars, defaultShop, migrateShop, starsAvail, redeemReward, COSTUMES, EFFECTS, effectById, buyFx, wearFx, missionQuotas, MIS, costumeById, migrateCostumes, weakScore, MAX_LEVEL, freshKid, dayRec, buildBatch, applyResult, comboBonus, checkLevelUp, saveWorksheet, streakOf, dailyMissions, weeklyMissions, checkBadges, buyItem, wearItem, makeProblem, genProblem, genChallenge, levelOf, addDays, dkey, monthReport, series, weakness, seedDemo, probText };
 }
 
 /* ===== 저장: 내 계정의 비공개 클라우드(db). 못 쓰면 이 기기 브라우저에만 저장 ===== */
@@ -860,8 +1115,9 @@ let MEM = null;
 function normKid(k) {
   const d = freshKid(k.name || '우리 아이'), o = Object.assign(d, k);
   o.settings = Object.assign(freshKid('').settings, k.settings);
+  if (k.lvVer !== 2) { o.lvVer = undefined; o.loops = undefined; o.log = undefined; o.mx = undefined; o.checks = undefined; }   // 옛 5단계 기록 → 새 10단계로 한 번 옮김
   if (!o.goal || o.goal.unit !== 'star') o.goal = freshKid('').goal;
-  return migrateShop(migrateCostumes(o));
+  return migrateEffects(migrateLevels(migrateShop(migrateCostumes(o))));
 }
 function load() {
   try {
@@ -1132,7 +1388,7 @@ function childView() {
 function homeView() {
   const s = S(), t = today(), d = s.days[t] || {}, lv = LEVELS[s.level - 1];
   const dueN = Object.values(s.reviews).filter(r => r.due <= t).length;
-  const win = s.hist.slice(-CFG.win), winOk = win.filter(x => x.ok).length;
+  const us = unlockStatus(s), win = s.hist.slice(-CFG.win), winOk = us.ok, sk = skipStatus(s);
   const now = new Date(), hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   const remind = s.settings.remindOn && hhmm >= s.settings.remindTime && !(d.studied);
   const capLeft = CFG.dailyCap - (d.q || 0);
@@ -1142,7 +1398,8 @@ function homeView() {
   return (remind ? '<div class="banner">오늘의 수학 시간이에요! 게임을 시작해 볼까요?</div>' : '') +
     '<section class="card hero"><div class="av">' + fxBack(s.fx) + avatarImg(s.costume) + fxFront(s.fx) + '</div><div class="cta"><h1>오늘의 수학</h1><p class="sub">단계 ' + s.level + ' · ' + esc(lv.name) + '</p>' + start +
     '<p class="note">오늘 ' + (d.q || 0) + '/' + CFG.dailyCap + '문제 · 코인 ' + (d.regCoins || 0) + '/' + CFG.dailyCap + '개' + (dueN ? ' · 다시 만날 문제 ' + dueN + '개' : '') + '</p>' +
-    '<div style="width:100%"><p class="note">다음 단계까지 (최근 ' + CFG.win + '문제 중 ' + Math.ceil(CFG.win * CFG.pass) + '개 맞히기): ' + winOk + '/' + win.length + ' 맞힘</p>' + bar(win.length, CFG.win) + '</div></div></section>' +
+    (us.last ? '<p class="note">마지막 단계예요! 새로운 단계가 곧 열려요.</p>' : '<div style="width:100%"><p class="note">다음 단계까지 (최근 ' + CFG.win + '문제 중 ' + us.need + '개 맞히기): ' + winOk + '/' + win.length + ' 맞힘</p>' + bar(win.length, CFG.win) + '</div>') +
+    (sk.eligible ? '<div class="banner" style="width:100%;text-align:left">요즘 아주 잘 풀고 있어요! 확인 문제 ' + CFG.skipN + '개 중 ' + CFG.skipOk + '개를 맞히면 바로 다음 단계로 올라가요. (코인은 없어요)<br><button class="btn sky" data-act="chk" style="margin-top:8px">확인 문제 도전하기</button></div>' : '') + '</div></section>' +
     '<section class="card"><h2>오늘의 미션</h2>' + dailyMissions(s, t).map(missionRow).join('') + '</section>' +
     '<section class="card"><div class="row"><h2 class="grow">내 별</h2><span class="pill">' + starIc() + '<b>' + starsAvail(s) + '</b></span></div>' + nextRewardHtml(s) + '<button class="btn sky" data-act="tab" data-v="star" style="align-self:flex-start;margin-top:8px">별상점 가기</button></section>';
 }
@@ -1151,14 +1408,16 @@ function homeView() {
 const FX_ICON = {
   sparkle: '<path d="M32 6 L38 26 L58 32 L38 38 L32 58 L26 38 L6 32 L26 26Z" fill="#FFC83D" stroke="#D99A00" stroke-width="3" stroke-linejoin="round"/>',
   heart: '<path d="M32 54 C8 36 10 14 24 14 C29 14 32 18 32 20 C32 18 35 14 40 14 C54 14 56 36 32 54Z" fill="#FF6F91" stroke="#D94A6D" stroke-width="3" stroke-linejoin="round"/>',
-  snow: '<g stroke="#5AA2DA" stroke-width="5" stroke-linecap="round"><path d="M32 8V56M11 20L53 44M11 44L53 20"/></g><circle cx="32" cy="32" r="6" fill="#fff" stroke="#5AA2DA" stroke-width="3"/>',
   bubble: '<circle cx="32" cy="32" r="22" fill="#DDF1FF" stroke="#7FBFEA" stroke-width="3"/><path d="M20 26 A14 14 0 0 1 30 17" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>',
-  petal: '<ellipse cx="32" cy="32" rx="22" ry="12" transform="rotate(-35 32 32)" fill="#FFB7D0" stroke="#E57BA2" stroke-width="3"/>',
   rainbow: '<g fill="none" stroke-width="6"><path d="M8 50 A24 24 0 0 1 56 50" stroke="#FF6B6B"/><path d="M14 50 A18 18 0 0 1 50 50" stroke="#FFD43B"/><path d="M20 50 A12 12 0 0 1 44 50" stroke="#74C0FC"/></g>',
-  meteor: '<path d="M8 10 L40 40" stroke="#BFD9F2" stroke-width="6" stroke-linecap="round"/><path d="M44 36 L48 28 L52 36 L60 40 L52 44 L48 52 L44 44 L36 40Z" fill="#FFC83D" stroke="#D99A00" stroke-width="2.5" stroke-linejoin="round"/>'
+  meteor: '<path d="M8 10 L40 40" stroke="#BFD9F2" stroke-width="6" stroke-linecap="round"/><path d="M44 36 L48 28 L52 36 L60 40 L52 44 L48 52 L44 44 L36 40Z" fill="#FFC83D" stroke="#D99A00" stroke-width="2.5" stroke-linejoin="round"/>',
+  bolt: '<path d="M38 4 L13 36 H29 L24 60 L52 25 H35Z" fill="#FFE14D" stroke="#2FA8FF" stroke-width="3.5" stroke-linejoin="round"/>',
+  charge: '<g fill="none" stroke-width="5"><ellipse cx="32" cy="48" rx="23" ry="8" stroke="#FF2BD6"/><ellipse cx="32" cy="48" rx="13" ry="4.5" stroke="#00F0FF"/></g><path d="M32 40 V10 M21 21 L32 10 L43 21" stroke="#B6FF00" stroke-width="5.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  fw: '<g stroke-width="4.5" stroke-linecap="round"><path d="M32 8V20M32 44V56M8 32H20M44 32H56M15 15L23 23M41 41L49 49M49 15L41 23M23 41L15 49" stroke="#FF6F91"/></g><circle cx="32" cy="32" r="5" fill="#FFD43B"/><circle cx="10" cy="54" r="3" fill="#74C0FC"/><circle cx="55" cy="9" r="3" fill="#B6FF00"/>'
 };
+const FX_PAIR = ['bolt', 'charge', 'fw'];
 const fxIcon = id => '<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">' + (FX_ICON[id] || '') + '</svg>';
-function fxBack(id) { return id === 'rainbow' ? '<canvas class="fxb" data-fx="rainbow" aria-hidden="true"></canvas>' : ''; }
+function fxBack(id) { return id === 'rainbow' || FX_PAIR.indexOf(id) >= 0 ? '<canvas class="fxb" data-fx="' + id + '" aria-hidden="true"></canvas>' : ''; }
 function fxFront(id) { return id ? '<canvas class="fxc" data-fx="' + id + '" aria-hidden="true"></canvas>' : ''; }
 function decoView(mode) {
   const s = S(), D = V.deco, shop = mode === 'shop', ownedFx = s.ownedFx || [];
@@ -1282,24 +1541,30 @@ function recView() {
     '<section class="card"><h2>내 뱃지</h2><div class="bgs" style="margin-top:10px">' + badges + '</div></section>';
 }
 /* ===== 게임 ===== */
-function startGame() {
+function startGame(check) {
   const s = S(), t = today(), d = dayRec(s, t), remain = CFG.dailyCap - d.q;
   if (limitReached()) { toast('오늘 게임 시간이 끝났어요'); return; }
-  if (remain <= 0) { toast('오늘 코인을 다 모았어요'); return; }
-  const n = Math.min(CFG.base, remain);
+  if (remain <= 0 && !check) { toast('오늘 코인을 다 모았어요'); return; }
+  if (check && s.level >= MAX_LEVEL) { toast('마지막 단계예요'); return; }
+  const n = check ? CFG.skipN : Math.min(CFG.base, remain);
   const g = { queue: [], idx: 0, used: new Set(), reviewUsed: 0, sec: 0, phase: 'ask', sel: null, input: '', tries: 0, recorded: false, hint: 0, msg: '', qStart: Date.now(), tok: 0, results: [], coinNow: 0, res: null, combo: 0, retried: new Set(), lastPraise: '', sess: { reg: 0, ok: 0, wrong: 0, skip: 0, coin: 0, chal: 0, chalOk: 0, best: 0 } };
-  g.queue = buildBatch(s, n, n < CFG.base ? 1 : CFG.chalBase, g, t, Math.min(CFG.revBase, n), missionQuotas(s, t));
+  if (check) {   // 확인 문제: 지금 단계 문제만 10개 (빈칸 포함), 복습·도전 없음
+    g.check = true;
+    g.queue = buildBatch(s, n, 0, g, t, 0, [{ t: 'blank', n: Math.ceil(levelDef(s.level).blankMin / 2) }]);
+  } else g.queue = buildBatch(s, n, n < CFG.base ? 1 : CFG.chalBase, g, t, Math.min(CFG.revBase, n), missionQuotas(s, t));
   V.game = g; sfx.tap(); render(); window.scrollTo(0, 0);
 }
-function chalSecs() { const st = S().settings; return st.chalTimer === false ? 0 : Math.max(3, Number(st.chalSec) || CFG.chalSec); }
+function chalSecs() { const s = S(), st = s.settings; if (st.chalTimer === false) return 0; const b = Math.max(3, Number(st.chalSec) || CFG.chalSec); return s.level >= 7 ? Math.max(b, CFG.chalSecBig) : b; }
 function record(p, o, noCoin, chalCoin) {
   const g = V.game;
   g.recorded = true; g.results[g.idx] = o;
   if (p.retry) return 0;                    // 게임 끝 재도전: 기록·코인 없음 (복습 일정은 처음 틀릴 때 이미 잡힘)
-  const c = applyResult(S(), p, o, today(), noCoin, chalCoin);
+  const info = { input: g.sel, ms: Math.min(120000, Date.now() - g.qStart), hint: g.hint, lh: g.hint >= 3 || g.autoLine, check: !!g.check };
+  const c = applyResult(S(), p, o, today(), noCoin, chalCoin, info);
+  g.logRef = p.chal ? null : lastLog();
   if (p.chal) { g.sess.chal++; if (o === 'ok') g.sess.chalOk++; }
   else { g.sess.reg++; if (o === 'ok') g.sess.ok++; else if (o === 'wrong') g.sess.wrong++; else g.sess.skip++; }
-  if (o === 'ok') { if (!noCoin) { g.combo++; g.sess.best = Math.max(g.sess.best, g.combo); const bn = comboBonus(S(), today(), g.combo); if (bn) { g.bonusNow = bn; g.sess.coin += bn; } } }
+  if (o === 'ok') { if (!noCoin && !g.check) { g.combo++; g.sess.best = Math.max(g.sess.best, g.combo); const bn = comboBonus(S(), today(), g.combo); if (bn) { g.bonusNow = bn; g.sess.coin += bn; } } }
   else if (!p.chal) g.combo = 0;
   g.sess.coin += c; save(); return c;
 }
@@ -1316,14 +1581,16 @@ function comboMsg(n) {
 }
 function comboLevel(n) { return n >= 7 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0; }
 /* 숫자 키: 0~9 를 눌러 쓰고, '입력완료'를 눌러야 채점. 10 은 1 다음에 0. */
+function bigPad(p) { return !!p && (p.ans >= 10 || p.c > 10 || p.a > 10 || (p.lv || 0) >= 8); }   // 두 자리 답이 나올 수 있는 문제: 큰 키패드 + 이어서 입력
 function pickDigit(d) {
   const g = V.game; if (!g || g.phase !== 'ask') return;
-  g.input = (g.input === '1' && d === 0) ? '10' : String(d);
+  if (bigPad(g.queue[g.idx])) { const cur = g.input === '0' ? '' : g.input; g.input = cur.length >= 2 ? String(d) : cur + d; }
+  else g.input = (g.input === '1' && d === 0) ? '10' : String(d);
   g.sel = Number(g.input); sfx.key(); render();
 }
 function backDigit() {
   const g = V.game; if (!g || g.phase !== 'ask') return;
-  g.input = ''; g.sel = null; sfx.key(); render();
+  g.input = bigPad(g.queue[g.idx]) ? g.input.slice(0, -1) : ''; g.sel = g.input === '' ? null : Number(g.input); sfx.key(); render();
 }
 function submit() {
   const g = V.game; if (!g || g.sel === null || g.phase !== 'ask') return;
@@ -1342,14 +1609,18 @@ function submit() {
       else { let m; do { m = rndPick(PRAISE); } while (m === g.lastPraise); g.lastPraise = m; g.msg = m; }
       sfx.ok(); if (!p.retry && !hinted && g.combo >= 3) sfx.combo(g.combo);
       if (g.coinNow) sfx.coin(); if (g.bonusNow) { g.msg = g.combo + '콤보! 보너스 코인!'; setTimeout(sfx.up || sfx.coin, 350); }
-      const tok = ++g.tok; setTimeout(() => { if (V.game === g && g.tok === tok && g.phase === 'right') advance(); }, 1500);
+      const tok = ++g.tok; setTimeout(() => { if (V.game === g && g.tok === tok && g.phase === 'right') advance(); }, bundleResult(p) ? 3000 : 1500);
     } else {
       g.coinNow = 0; g.bonusNow = 0; g.msg = p.chal ? '맞았어요! 다음에 또 만나요' : '맞았어요! 이 문제는 내일 또 만나요'; sfx.ok();
-      const tok2 = ++g.tok; setTimeout(() => { if (V.game === g && g.tok === tok2 && g.phase === 'right') advance(); }, 2200);   // 틀렸다가 맞혀도 버튼 없이 자동으로 다음 문제
+      const tok2 = ++g.tok; setTimeout(() => { if (V.game === g && g.tok === tok2 && g.phase === 'right') advance(); }, bundleResult(p) ? 3400 : 2200);   // 틀렸다가 맞혀도 버튼 없이 자동으로 다음 문제
     }
   } else {
     if (!g.recorded) record(p, 'wrong');
     g.tries++; g.sel = null; g.input = ''; g.msg = p.chal ? '아직 안 배운 문제였네! 다시 해볼까?' : '다시 해볼까?'; sfx.soft();
+    if (!p.chal && p.op === '-' && levelDef(p.lv).autoLine && g.hint < 3) {   // 3단계(−2): 틀리면 수직선 힌트가 저절로 나옴
+      g.hint = 3; g.autoLine = true; g.msg = '수직선으로 같이 건너가 볼까요?';
+      if (g.logRef) g.logRef.lh = 1;
+    }
   }
   render();
 }
@@ -1362,14 +1633,14 @@ function advance() {
   const g = V.game; if (!g) return;
   g.sec += Math.min(120, (Date.now() - g.qStart) / 1000);
   g.idx++;
-  if (g.idx >= g.queue.length && !limitReached()) {
+  if (g.idx >= g.queue.length && !limitReached() && !g.check) {
     // 오늘 틀리거나 넘긴 문제를 게임이 끝나기 직전에 한 번 더 (코인 없음)
     const rt = [];
     ['wrong', 'skip'].forEach(kind => g.queue.forEach((x, i) => { if (!x.chal && !x.retry && g.results[i] === kind && !g.retried.has(x.key) && rt.length < CFG.retryMax) { rt.push(Object.assign({}, x, { retry: true, review: false })); g.retried.add(x.key); } }));
     g.queue = g.queue.concat(rt);
   }
   if (g.idx >= g.queue.length || limitReached()) { finishGame(); }
-  else { g.phase = 'ask'; g.sel = null; g.input = ''; g.tries = 0; g.recorded = false; g.hint = 0; g.msg = ''; g.coinNow = 0; g.bonusNow = 0; g.qStart = Date.now(); }
+  else { g.phase = 'ask'; g.sel = null; g.input = ''; g.tries = 0; g.recorded = false; g.hint = 0; g.autoLine = false; g.logRef = null; g.msg = ''; g.coinNow = 0; g.bonusNow = 0; g.qStart = Date.now(); }
   render(); window.scrollTo(0, 0);
 }
 function finishGame() {
@@ -1379,7 +1650,7 @@ function finishGame() {
     d.games++; d.studied = true; d.sec += Math.round(g.sec); g.sec = 0; s.stats.games++;
     if (ss.reg >= 5 && ss.ok === ss.reg) s.stats.perfect++;
   }
-  const up = ss.reg + ss.chal > 0 ? checkLevelUp(s) : null;
+  const up = g.check ? finishCheck(s, ss.ok, ss.reg, t) : (ss.reg + ss.chal > 0 ? checkLevelUp(s) : null);
   const badges = checkBadges(s, t), st = streakOf(s, t), wr = ss.wrong + ss.skip;
   let praise = rndPick(PRAISE_END);
   if (ss.reg && wr === 0) praise = rndPick(PRAISE_PERFECT);
@@ -1388,7 +1659,7 @@ function finishGame() {
   else if (st >= 2) praise = st + '일 연속으로 공부했어요!';
   else if (ss.chalOk) praise = '어려운 도전 문제도 맞혔어요!';
   if (ss.reg === CFG.base) s.lastGame = { w: wr, total: ss.reg, date: t };
-  g.phase = 'done'; g.res = { up: up, badges: badges, praise: praise, st: st, best: ss.best };
+  g.phase = 'done'; g.res = { up: up, badges: badges, praise: praise, st: st, best: ss.best, check: g.check ? { ok: ss.ok, total: ss.reg } : null };
   save();
   const gift = badges.find(b => b.reward);
   if (gift) showReveal(gift.reward, s.costume, true);
@@ -1399,7 +1670,7 @@ function moreGame() {
   if (remain <= 0 || limitReached()) return;
   const add = buildBatch(s, Math.min(CFG.extra, remain), CFG.chalExtra, g, t, CFG.revExtra);
   g.queue = g.queue.concat(add);
-  g.phase = 'ask'; g.sel = null; g.input = ''; g.tries = 0; g.recorded = false; g.hint = 0; g.msg = ''; g.coinNow = 0; g.bonusNow = 0; g.qStart = Date.now(); g.res = null;
+  g.phase = 'ask'; g.sel = null; g.input = ''; g.tries = 0; g.recorded = false; g.hint = 0; g.msg = ''; g.coinNow = 0; g.bonusNow = 0; g.autoLine = false; g.logRef = null; g.qStart = Date.now(); g.res = null; g.check = false;
   g.sess = { reg: 0, ok: 0, wrong: 0, skip: 0, coin: 0, chal: 0, chalOk: 0, best: 0 };
   sfx.tap(); render(); window.scrollTo(0, 0);
 }
@@ -1410,7 +1681,7 @@ function quitGame() {
   render();
 }
 
-function hintView(p, step) {
+function hintViewBase(p, step) {
   const ap = (kind, num) => '<div class="hi ' + kind + '">' + (kind === 'emp' ? '<div class="emp"></div>' : '<svg class="ap"><use href="#apple"/></svg>') + '<span class="num">' + (num || '') + '</span></div>';
   const cell = (kind, n) => ap(kind === 'emp' ? 'emp' : kind, n);
   let items = [];
@@ -1429,6 +1700,41 @@ function hintView(p, step) {
   if (step === 3) return lineHint(p);
   if (step >= 4) return fingerHint(p);
   return '<div class="hint"><div class="items">' + html + '</div><div class="note" style="color:var(--sunink)">' + txt + '</div></div>';
+}
+/* 첫째 수 빈칸(?+2=5)은 힌트가 풀어 줄 수 있는 모양으로 바꿔서 보여 줌 */
+function hintSrc(p) {
+  if (p.t === 'blank' && p.bp === 'a') return p.op === '+' ? { t: 'blank', op: '+', a: p.b, b: p.a, c: p.c } : { t: 'eq', op: '+', a: p.c, b: p.b, c: p.a };
+  return p;
+}
+function hintView(p0, step) {
+  const p = hintSrc(p0);
+  if (Math.max(p.a, p.b, p.c) > 10) return bundleHint(p, step);
+  return hintViewBase(p, step);
+}
+/* 10 묶음과 낱개 (20 이내·받아올림·받아내림): 10칸 틀에 파랑(남는 것)·주황(더하는 것)·회색(빼는 것)으로 보여 줌 */
+function bundleHint(p, step) {
+  const plus = p.op === '+', blank = p.t === 'blank', total = plus ? p.c : p.a, keep = plus ? p.a : p.c;
+  let frames = '';
+  for (let f = 0; f < Math.ceil(total / 10); f++) {
+    let cells = '';
+    for (let i = f * 10; i < f * 10 + 10; i++) cells += '<i class="tc ' + (i >= total ? 'e' : i < keep ? 'k' : plus ? 'n' : 'x') + '"></i>';
+    frames += '<div class="tf">' + cells + '</div>';
+  }
+  let txt = '10칸 묶음으로 보면 이래요 (파랑 ' + (plus ? '처음 수, 주황 더하는 수' : '남는 수, 회색 빼는 수') + ')';
+  if (step >= 2) {
+    if (plus && !blank && p.a < 10 && p.c > 10) txt = p.a + '에 ' + (10 - p.a) + '을 더해서 10 묶음을 만들어요. 남은 ' + (p.b - (10 - p.a)) + '을 더하면 얼마일까요?';
+    else if (!plus && !blank && p.a > 10 && p.a < 20 && p.a % 10 < p.b) txt = p.a + '은 10과 ' + (p.a - 10) + '이에요. ' + (p.a - 10) + '을 먼저 빼고, 10에서 ' + (p.b - (p.a - 10)) + '을 더 빼면 얼마일까요?';
+    else if (blank) txt = plus ? p.a + '에서 ' + p.c + '이 될 때까지 주황 칸이 몇 개 필요한지 세어 보세요' : p.a + '에서 ' + p.c + '이 남으려면 회색 칸이 몇 개인지 세어 보세요';
+    else txt = '10 묶음은 그대로 두고, 낱개만 ' + (plus ? '더해' : '빼') + ' 보세요';
+  }
+  return '<div class="hint"><div class="tfs">' + frames + '</div><div class="note" style="color:var(--sunink)">' + txt + '</div></div>';
+}
+/* 맞힌 뒤: 답을 10 묶음과 낱개로 보여 줌 (20 이내 단계) */
+function bundleResult(p) {
+  const n = p.op === '+' ? p.c : p.a;
+  if ((p.lv || 0) < 8 || n <= 10) return '';
+  const tens = Math.floor(n / 10), ones = n % 10;
+  return '<div class="bres"><div class="bb">' + '<span class="tb"><i></i></span>'.repeat(tens) + '<span class="ob">' + '<i></i>'.repeat(ones) + '</span></div><div class="note">' + n + ' = 10 묶음 ' + tens + '개 + 낱개 ' + ones + '개</div></div>';
 }
 /* 힌트 3: 수직선 */
 function lineHint(p) {
@@ -1509,7 +1815,7 @@ function gameView() {
   let q;
   if (p.t === 'pic') q = picView(p, g);
   else if (p.t === 'line') q = lineView(p, g);
-  else if (p.t === 'blank') q = '<div class="eq"><span>' + p.a + '</span><span class="op">' + o + '</span>' + slotHtml(g) + '<span class="op">=</span><span>' + p.c + '</span></div>';
+  else if (p.t === 'blank') q = p.bp === 'a' ? '<div class="eq">' + slotHtml(g) + '<span class="op">' + o + '</span><span>' + p.b + '</span><span class="op">=</span><span>' + p.c + '</span></div>' : '<div class="eq"><span>' + p.a + '</span><span class="op">' + o + '</span>' + slotHtml(g) + '<span class="op">=</span><span>' + p.c + '</span></div>';
   else q = '<div class="eq"><span>' + p.a + '</span><span class="op">' + o + '</span><span>' + p.b + '</span><span class="op">=</span>' + slotHtml(g) + '</div>';
   const dots = g.queue.map((x, i) => {
     let c = 'dot' + (x.chal ? ' ch' : '') + (x.retry ? ' rt' : '');
@@ -1523,15 +1829,15 @@ function gameView() {
   const comboPill = g.combo >= 2 ? '<span class="combo c' + lvl + '">' + flameIc() + '<b>' + g.combo + '</b>콤보</span>' : '';
   const bub = right ? '<div class="bubble good">' + esc(g.msg) + '</div>' + (g.coinNow ? '<div class="gain">+' + g.coinNow + ' ' + coinIc() + '</div>' : '') + (g.bonusNow ? '<div class="gain">+' + g.bonusNow + ' 보너스 ' + coinIc() + '</div>' : '')
     : g.msg ? '<div class="bubble soft">' + esc(g.msg) + '</div>' : '';
-  const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(i => '<button class="key" data-act="digit" data-v="' + i + '"' + (right ? ' disabled' : '') + '>' + i + '</button>').join('');
+  const big = bigPad(p), keys = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(i => '<button class="key" data-act="digit" data-v="' + i + '"' + (right ? ' disabled' : '') + '>' + i + '</button>').join('');
   const empty = !g.input;
   const lower = right ? '<button class="btn sun go" data-act="next">다음</button>'
     : '<div class="acts"><button class="btn" data-act="back"' + (empty ? ' disabled' : '') + '>지우기</button><button class="btn ' + (g.tries && !g.hint ? 'pulse' : '') + '" data-act="hint">힌트 <small style="font-size:.55em">코인 없음</small></button><button class="btn" data-act="skip">넘기기</button></div>' +
       '<button class="btn sun go" data-act="ok"' + (empty ? ' disabled' : '') + '>입력완료</button>';
   return fire + '<div class="gtop"><button class="btn mini ghost" data-act="quit">그만하기</button><div class="dots">' + dots + '</div><span class="pill">' + coinIc() + '<b>' + s.coins + '</b></span></div>' +
-    '<div class="gwrap"><div class="gq"><div class="qcard ' + (p.chal ? 'chal' : '') + (right ? ' right' : '') + (g.combo >= 2 ? ' cb' : '') + '">' + comboPill + (p.chal ? '<span class="tag">' + starIc('#8A67D8', '#5B3FA8') + (chalSecs() ? '도전 문제' : '도전 문제 · 맞히면 ' + CFG.coinChal + '코인') + '</span>' + timerHtml(g) : p.retry ? '<span class="tag" style="color:var(--skyd)">아까 헷갈린 문제, 한 번 더!</span>' : p.review ? '<span class="tag" style="color:var(--leafd)">다시 만난 문제</span>' : '') + q + bub +
+    '<div class="gwrap"><div class="gq"><div class="qcard ' + (p.chal ? 'chal' : '') + (right ? ' right' : '') + (g.combo >= 2 ? ' cb' : '') + '">' + comboPill + (p.chal ? '<span class="tag">' + starIc('#8A67D8', '#5B3FA8') + (chalSecs() ? '도전 문제' : '도전 문제 · 맞히면 ' + CFG.coinChal + '코인') + '</span>' + timerHtml(g) : g.check ? '<span class="tag" style="color:var(--skyd)">확인 문제 · ' + CFG.skipOk + '개 이상 맞히면 다음 단계! (코인은 없어요)</span>' : p.retry ? '<span class="tag" style="color:var(--skyd)">아까 헷갈린 문제, 한 번 더!</span>' : p.loop ? '<span class="tag" style="color:var(--leafd)">약점 연습 · ' + esc(tagLabel(p.loop.split('@')[0])) + '</span>' : p.review ? '<span class="tag" style="color:var(--leafd)">다시 만난 문제</span>' : '') + q + bub + (right ? bundleResult(p) : '') +
     (g.hint ? hintView(p, g.hint) : '') + '</div></div>' +
-    '<div class="gk"><div class="pad">' + keys + '</div>' + lower + '</div></div>';
+    '<div class="gk"><div class="pad' + (big ? ' big' : '') + '">' + keys + '</div>' + lower + '</div></div>';
 }
 function resultView() {
   const g = V.game, s = S(), t = today(), d = s.days[t] || {}, ss = g.sess, r = g.res || {};
@@ -1541,6 +1847,7 @@ function resultView() {
   return '<section class="card res"><div class="resav">' + fxBack(s.fx) + avatarImg(s.costume) + fxFront(s.fx) + '</div><h1>잘했어요!</h1><div class="stars">' + stars + '</div><div class="big-n">' + ss.ok + '<small style="font-size:.4em"> / ' + ss.reg + '</small></div><p style="font-weight:800">' + esc(r.praise || '') + '</p>' +
     (r.best >= 3 ? '<div class="newb" style="background:#FFE7D6;color:#B5502B">최고 ' + r.best + '연속 정답!</div>' : '') + '<div class="gain">+' + ss.coin + ' ' + coinIc() + '<span class="note" style="font-family:var(--body)">이번 게임 코인' + (ss.chalOk ? ' (도전 ' + ss.chalOk + '개 포함)' : '') + '</span></div>' +
     (ss.wrong + ss.skip ? '<p class="note">다시 만날 문제 ' + (ss.wrong + ss.skip) + '개는 내일 또 나와요.</p>' : '') +
+    (r.check ? '<div class="banner" style="width:100%">확인 문제 결과: ' + r.check.total + '개 중 ' + r.check.ok + '개 맞혔어요. ' + (r.up ? '통과!' : r.check.total < CFG.skipN ? '끝까지 풀어야 통과할 수 있어요.' : CFG.skipOk + '개 이상 맞히면 통과예요. 괜찮아요, 평소처럼 계속 연습해요!') + '</div>' : '') +
     (r.up ? '<div class="up">단계 ' + r.up + '로 올라갔어요!</div>' : '') +
     (r.badges || []).map(b => '<div class="newb">새 뱃지: ' + esc(b.name) + (b.reward ? ' · 코스튬 선물!' : '') + '</div>').join('') +
     (end ? '<div class="banner">' + end + '</div>' : '') +
@@ -1579,10 +1886,12 @@ function notesView() {
   const s = S();
   const rv = Object.values(s.reviews).sort((a, b) => (a.due < b.due ? -1 : 1)).map(r => '<tr><td>' + esc(probText(r.p)) + '</td><td>' + TYPE_NAME[r.p.t] + '</td><td>' + ['1단계 · 틀린 다음날', '2단계 · 3일 뒤', '3단계 · 일주일 뒤'][r.stage] || '확인 중' + '</td><td>' + dueTxt(r.due) + '</td></tr>').join('');
   const ch = Object.values(s.chal).sort((a, b) => (a.due < b.due ? -1 : 1)).map(r => '<tr><td>' + esc(probText(r.p)) + '</td><td>' + dueTxt(r.due) + '</td></tr>').join('');
+  const lps = Object.values(s.loops || {}).map(l => '<tr><td>' + esc(tagLabel(l.tag)) + '</td><td>' + l.lv + '단계</td><td>' + l.left + '개</td><td>' + esc(l.since) + '</td></tr>').join('');
   const er = Object.values(s.errs).sort((a, b) => b.n - a.n).slice(0, 10).map(e => '<tr><td>' + esc(probText(e.p)) + '</td><td>' + e.n + '번</td><td>' + esc(e.last) + '</td></tr>').join('');
   return '<section class="card pcard"><h2>복습 예정 문제</h2><p class="note">틀리거나 넘긴 문제는 그날 게임이 끝나기 직전에 한 번 더 나오고, 다음날 → 3일 뒤 → 일주일 뒤에 다시 나와요. 모두 맞히면 졸업하고, 중간에 틀리면 다음날부터 다시 시작해요. 한 게임에는 기본 10문제 중 3개, 추가 5문제마다 1개까지 들어가요. 지금까지 졸업한 문제: ' + s.stats.graduated + '개</p>' +
     (rv ? '<div class="scroll"><table><tr><th>문제</th><th>유형</th><th>단계</th><th>다시 나오는 때</th></tr>' + rv + '</table></div>' : '<p class="sub">복습할 문제가 없어요.</p>') + '</section>' +
     '<section class="card pcard"><h2>도전 문제 보관함</h2><p class="note">도전 문제를 틀리면 오답으로 세지 않고 3일 뒤 다시 나와요.</p>' + (ch ? '<div class="scroll"><table><tr><th>문제</th><th>다시 나오는 때</th></tr>' + ch + '</table></div>' : '<p class="sub">보관 중인 문제가 없어요.</p>') + '</section>' +
+    '<section class="card pcard"><h2>약점 복습 루프</h2><p class="note">틀리거나 넘긴 문제는 ‘연산 종류 × 빈칸 여부’ 조합으로 기록돼요. 그 조합만 그 단계의 문제로 한 게임에 최대 ' + CFG.loopMax + '개씩 다시 나오고, ' + CFG.loopN + '개를 맞히면 끝나요. 지난 단계의 복습 문제는 한 가지 약점만 한 게임에 ' + CFG.otherLvMax + '개까지 섞여요.</p>' + (lps ? '<div class="scroll"><table><tr><th>약점</th><th>단계</th><th>남은 연습</th><th>시작일</th></tr>' + lps + '</table></div>' : '<p class="sub">지금 연습 중인 약점이 없어요.</p>') + '</section>' +
     '<section class="card pcard"><h2>자주 틀리는 문제</h2>' + (er ? '<div class="scroll"><table><tr><th>문제</th><th>틀린 횟수</th><th>마지막</th></tr>' + er + '</table></div>' : '<p class="sub">아직 없어요.</p>') + '</section>';
 }
 function trendSvg(data) {
@@ -1607,10 +1916,19 @@ function reportText(s, ym) {
     '공부한 날: ' + r.days + '일 / 게임 ' + r.games + '판, 문제 ' + r.q + '개, 정답률 ' + (pct(r.ok, r.q) === null ? '-' : pct(r.ok, r.q) + '%') + '\n' +
     '도전 문제 맞힘 ' + r.chalOk + '/' + r.chalQ + ', 복습 졸업 ' + r.grad + '개, 모은 코인 ' + r.coins + '개\n' +
     '워크지 ' + r.ws + '장, ' + r.wsMin + '분, 정답률 ' + (pct(r.wsTotal - r.wsWrong, r.wsTotal) === null ? '-' : pct(r.wsTotal - r.wsWrong, r.wsTotal) + '%') + '\n' +
-    '현재 단계: ' + s.level + ' (' + LEVELS[s.level - 1].name + ')';
+    '현재 단계: ' + s.level + ' (' + LEVELS[s.level - 1].name + ')' + (() => { const a = attemptStats(s, 100); return a.n ? '\n풀이 시간 중앙값 ' + (a.medianSec === null ? '-' : a.medianSec + '초') + ', 힌트 없이 맞힌 순수 정답률 ' + a.pure + '%' : ''; })();
+}
+const mxCell = c => c ? '<td class="' + (c.n >= 3 && c.pct < 80 ? 'low' : '') + '">' + c.pct + '%<small>' + c.ok + '/' + c.n + '</small></td>' : '<td class="na">-</td>';
+function matrixHtml(s) {
+  const m = matrix(s);
+  return '<div class="scroll"><table class="mx"><tr><th>연산 × 문제 형식</th>' + m.kinds.map(k => '<th>' + esc(k.name) + '</th>').join('') + '</tr>' +
+    m.rows.map(r => '<tr><td>' + r.name + '</td>' + r.cells.map(mxCell).join('') + '</tr>').join('') + '</table></div>' +
+    '<div class="scroll"><table class="mx" style="margin-top:12px"><tr><th>연산 × 시작 수</th><th>홀수에서 시작</th><th>짝수에서 시작</th></tr>' +
+    m.par.map(r => '<tr><td>' + r.name + '</td>' + mxCell(r.odd) + mxCell(r.even) + '</tr>').join('') + '</table></div>';
 }
 function repView() {
   const s = S(), t = today();
+  const ast = attemptStats(s, 100), rw = recentWrongs(s, 5), rp = reviewPick(s);
   const wk = Array.from({ length: 7 }, (_, i) => addDays(weekStart(t), i)).reduce((a, k) => { const d = s.days[k]; if (d) { a.q += d.q; a.ok += d.ok; a.coins += d.coins; a.sec += d.sec; if (d.studied) a.days++; a.ws += d.ws; } return a; }, { q: 0, ok: 0, coins: 0, sec: 0, days: 0, ws: 0 });
   const wkn = weakness(s), grp = { op: '덧셈·뺄셈', type: '문제 유형', lv: '단계별' };
   const wkHtml = Object.keys(grp).map(gk => {
@@ -1620,20 +1938,39 @@ function repView() {
   }).join('');
   const ym = V.rep.ym, mr = monthReport(s, ym);
   return '<section class="card pcard"><h2>이번 주</h2><div class="stat"><div><b>' + wk.days + '일</b><span>공부한 날</span></div><div><b>' + wk.q + '개</b><span>푼 문제</span></div><div><b>' + (pct(wk.ok, wk.q) === null ? '-' : pct(wk.ok, wk.q) + '%') + '</b><span>게임 정답률</span></div><div><b>' + wk.coins + '</b><span>모은 코인</span></div><div><b>' + Math.round(wk.sec / 60) + '분</b><span>게임 시간</span></div><div><b>' + wk.ws + '장</b><span>워크지</span></div></div></section>' +
+    '<section class="card pcard"><h2>단계 해금 현황</h2><p class="note">지금 ' + s.level + '단계 · ' + esc(levelDef(s.level).name) + '</p>' + unlockCard(s) + '</section>' +
     '<section class="card pcard"><h2>약점 분석</h2><p class="note">게임 기록 기준이에요. 정답률이 90% 아래이고 5문제 이상 푼 덧셈·뺄셈·문제 유형은 주황색으로 표시되고, 게임에 더 자주 나와요.</p>' + (wkHtml || '<p class="sub">게임을 몇 판 하면 여기에 나타나요.</p>') + '</section>' +
+    '<section class="card pcard"><h2>세부 약점 매트릭스</h2><p class="note">연산·빈칸 위치(3+?=5 / ?+2=5)·그림·수직선·시작 수의 홀짝으로 나눈 정답률이에요. 3문제 이상 풀고 80% 아래인 칸은 주황색이에요. 이 기능을 켠 날부터 쌓여요.</p>' + matrixHtml(s) + '</section>' +
+    '<section class="card pcard"><h2>풀이 속도와 정확도</h2><p class="note">평균 대신 중앙값을 써서, 한 문제에 오래 걸린 날이 있어도 흔들리지 않아요. 최근 ' + (ast.n || 0) + '문제 기록 기준이에요.</p>' +
+    (ast.n ? '<div class="stat"><div><b>' + (ast.medianSec === null ? '-' : ast.medianSec + '초') + '</b><span>풀이 시간 중앙값 (맞힌 문제)</span></div><div><b>' + ast.pure + '%</b><span>순수 정답률 (힌트 없이 첫 시도에 맞힘)</span></div><div><b>' + ast.acc + '%</b><span>첫 시도 정답률 (힌트 포함)</span></div><div><b>' + ast.hinted + '개</b><span>힌트를 쓴 문제</span></div></div>' : '<p class="sub">게임을 몇 판 하면 여기에 나타나요.</p>') + '</section>' +
+    '<section class="card pcard"><h2>최근 오답 5개</h2>' + (rw.length ? '<div class="scroll"><table><tr><th>문제</th><th>입력</th><th>정답</th><th>시간</th><th>수직선 힌트</th><th>추정 원인</th></tr>' +
+      rw.map(w => '<tr><td>' + esc(w.text) + '<br><small class="note">' + esc(w.d) + '</small></td><td>' + (w.input === null ? '-' : w.input) + '</td><td>' + w.ans + '</td><td>' + w.sec + '초</td><td>' + (w.lineHint ? '썼어요' : '안 썼어요') + '</td><td>' + esc(w.et) + '</td></tr>').join('') + '</table></div>' : '<p class="sub">아직 틀린 문제 기록이 없어요.</p>') + '</section>' +
     '<section class="card pcard"><h2>정답률 변화 (최근 14일)</h2>' + trendSvg(series(s, t, 14)) + '</section>' +
     '<section class="card pcard"><div class="row"><h2 class="grow">월별 리포트</h2><button class="btn mini" data-act="repm" data-v="-1">이전 달</button><b>' + ym.replace('-', '년 ') + '월</b><button class="btn mini" data-act="repm" data-v="1">다음 달</button></div>' +
     '<div class="stat"><div><b>' + mr.days + '일</b><span>공부한 날</span></div><div><b>' + mr.q + '개</b><span>게임 문제</span></div><div><b>' + (pct(mr.ok, mr.q) === null ? '-' : pct(mr.ok, mr.q) + '%') + '</b><span>게임 정답률</span></div><div><b>' + mr.chalOk + '/' + mr.chalQ + '</b><span>도전 문제</span></div><div><b>' + mr.grad + '개</b><span>복습 졸업</span></div><div><b>' + mr.ws + '장</b><span>워크지</span></div><div><b>' + (pct(mr.wsTotal - mr.wsWrong, mr.wsTotal) === null ? '-' : pct(mr.wsTotal - mr.wsWrong, mr.wsTotal) + '%') + '</b><span>워크지 정답률</span></div><div><b>' + mr.coins + '</b><span>모은 코인</span></div></div>' +
     '<div class="row"><button class="btn sky" data-act="repcopy">리포트 글 복사하기</button><span class="note">가족·선생님께 메시지로 보낼 수 있어요. PDF 저장은 실제 앱에서 연결해요.</span></div>' +
-    (V.rep.copy ? '<textarea id="rep-text" readonly>' + esc(V.rep.copy) + '</textarea>' : '') + '</section>';
+    (V.rep.copy ? '<textarea id="rep-text" readonly>' + esc(V.rep.copy) + '</textarea>' : '') + '</section>' +
+    '<section class="card pcard"><h2>오늘의 3분 복습 추천</h2>' + (rp ? '<div class="pickbox"><b style="font-size:20px">' + esc(rp.opName) + ' · ' + esc(rp.kindName) + '</b><span>최근 정답률 ' + rp.pct + '% (' + rp.ok + '/' + rp.n + ')</span>' + (rp.note ? '<span>' + esc(rp.note) + '</span>' : '') + '<span class="note">같은 유형으로 ' + rp.count + '문제를 3분 동안 천천히 풀어 보세요. 힌트는 수직선부터 써 보면 좋아요.</span></div>' : '<p class="sub">같은 유형을 3문제 이상 풀면 가장 약한 한 가지를 골라 드려요.</p>') + '</section>';
+}
+function unlockCard(s) {
+  const us = unlockStatus(s);
+  if (us.last) return '<div class="ulk"><b>마지막 단계예요. 새 단계는 이어서 열 수 있게 준비해 뒀어요.</b></div>';
+  const accTxt = us.n >= us.win ? (us.ok >= us.need ? '<span class="ok">충족</span>' : '<span class="no">부족</span>') : '진행 중';
+  return '<div class="ulk"><div>최근 ' + us.win + '문항 진행 <b>' + us.n + '/' + us.win + '</b></div>' + bar(us.n, us.win) +
+    '<div>정답 <b>' + us.ok + '</b>/' + us.n + ' · ' + us.need + '개 이상 필요 (' + Math.round(us.pass * 100) + '%) · ' + accTxt + '</div>' +
+    '<div>빈칸 채우기 <b>' + us.blank + '</b>개 · 최소 ' + us.blankMin + '개 · ' + (us.blankOk ? '<span class="ok">충족</span>' : '<span class="no">' + us.blankNeed + '개 더 필요</span>') + '</div>' +
+    (us.can ? '<div class="ok">조건을 모두 채웠어요!</div>' : '') + '</div>';
 }
 function roadView() {
-  const s = S(), win = s.hist.slice(-CFG.win), ok = win.filter(x => x.ok).length;
-  return '<section class="card pcard"><h2>진도 로드맵</h2><p class="note">최근 ' + CFG.win + '문제 중 ' + Math.ceil(CFG.win * CFG.pass) + '개 이상(90%) 맞히면 다음 단계가 열려요. 지금까지 ' + win.length + '문제 중 ' + ok + '개 맞혔어요. 게임과 워크지 기록이 함께 들어가요.</p><div class="road">' +
+  const s = S(), sk = skipStatus(s), lastChk = (s.checks || []).slice(-1)[0];
+  return '<section class="card pcard"><h2>진도 로드맵</h2><p class="note">최근 ' + CFG.win + '문항 중 정답률이 기준(1~6단계 90%, 7단계부터 85%)을 넘고, 그 안에 빈칸 채우기가 단계별 최소 개수(4~6개) 이상 들어 있으면 다음 단계가 열려요. 빈칸이 모자라면 게임에 빈칸이 더 자주 나와요. 게임과 워크지 기록이 함께 들어가요.</p><div class="road">' +
     LEVELS.map(l => {
       const cls = l.n === s.level ? 'now' : l.n < s.level ? 'done' : '';
-      return '<div class="lv ' + cls + '"><span class="n">' + l.n + '</span><div class="grow"><b>' + esc(l.name) + '</b><div class="note">' + (l.soon ? '준비 중 · 답이 11 이상이라 큰 키패드가 더 필요해요' : l.n === s.level ? '지금 여기예요' : l.n < s.level ? '지나왔어요' : '') + '</div></div>' + (l.soon || l.n === s.level ? '' : '<button class="btn mini" data-act="lvset" data-v="' + l.n + '">이 단계로 바꾸기</button>') + '</div>';
-    }).join('') + '</div></section>';
+      const cur = l.n === s.level;
+      return '<div class="lv ' + cls + '"><span class="n">' + l.n + '</span><div class="grow"><b>' + esc(l.name) + '</b><div class="note">' + (cur ? '지금 여기예요 · ' : l.n < s.level ? '지나왔어요 · ' : '') + '기준 ' + Math.round(l.pass * 100) + '% · 빈칸 ' + l.blankMin + '개 이상' + (l.note ? ' · ' + esc(l.note) : '') + '</div>' + (cur ? unlockCard(s) : '') + '</div>' +
+        (cur ? '' : '<button class="btn mini" data-act="lvset" data-v="' + l.n + '">이 단계로 바꾸기</button>') + '</div>';
+    }).join('') + '</div></section>' +
+    (s.level < MAX_LEVEL ? '<section class="card pcard"><h2>확인 문제로 건너뛰기</h2><p class="note">이미 지금 단계를 잘 푼다면 ' + CFG.skipN + '문항 확인 문제(빈칸 ' + Math.ceil(levelDef(s.level).blankMin / 2) + '개 포함)를 풀어서 ' + CFG.skipOk + '개 이상 맞히면 바로 다음 단계로 올라가요. 확인 문제는 코인과 하루 문제 수에 포함되지 않아요. 최근 ' + CFG.skipN + '문항 중 ' + sk.ok + '개 맞혔어요' + (sk.eligible ? ' (아이 화면에도 도전 버튼이 보여요)' : ' (' + CFG.skipOk + '개 이상이면 아이 화면에도 도전 버튼이 나와요)') + '.' + (lastChk ? ' 마지막 확인: ' + esc(lastChk.d) + ' · ' + lastChk.lv + '단계 · ' + lastChk.ok + '/' + lastChk.total + (lastChk.passed ? ' 통과' : ' 다음에 다시') : '') + '</p><button class="btn sky" data-act="chkp" style="align-self:flex-start">확인 문제 시작하기</button></section>' : '');
 }
 function goalView() {
   const s = S(), sh = s.shop;
@@ -1649,7 +1986,7 @@ function setView() {
   const kids = Object.keys(ROOT.kids).map(id => '<div class="row"><b class="grow">' + esc(ROOT.kids[id].name) + (id === ROOT.cur ? ' <span class="chip">사용 중</span>' : '') + '</b>' + (id === ROOT.cur ? '' : '<button class="btn mini" data-act="kid" data-v="' + id + '">이 아이로 바꾸기</button>') + '</div>').join('');
   return '<section class="card pcard"><h2>설정</h2>' +
     '<label class="tg"><input type="checkbox" data-chg="sound" ' + (st.sound ? 'checked' : '') + '>소리 켜기 (부드러운 효과음)</label>' +
-    '<div class="row"><label class="tg"><input type="checkbox" data-chg="chalTimer" ' + (st.chalTimer !== false ? 'checked' : '') + '>도전 문제 시간 제한</label><label class="fld" style="width:100px"><input type="number" inputmode="numeric" min="3" max="60" data-in="chalSec" value="' + (st.chalSec || CFG.chalSec) + '" aria-label="제한 시간(초)"></label><span class="note">초 (안에 맞히면 2코인, 지나면 1코인)</span></div>' +
+    '<div class="row"><label class="tg"><input type="checkbox" data-chg="chalTimer" ' + (st.chalTimer !== false ? 'checked' : '') + '>도전 문제 시간 제한</label><label class="fld" style="width:100px"><input type="number" inputmode="numeric" min="3" max="60" data-in="chalSec" value="' + (st.chalSec || CFG.chalSec) + '" aria-label="제한 시간(초)"></label><span class="note">초 (안에 맞히면 2코인, 지나면 1코인) · 7단계부터는 자동으로 ' + CFG.chalSecBig + '초 이상</span></div>' +
     '<div class="row"><label class="tg"><input type="checkbox" data-chg="limitOn" ' + (st.limitOn ? 'checked' : '') + '>하루 게임 시간 제한</label><label class="fld" style="width:120px"><input type="number" inputmode="numeric" min="5" max="120" data-in="limitMin" value="' + st.limitMin + '" aria-label="제한 시간(분)"></label><span class="note">분 (기본: 꺼짐)</span></div>' +
     '<div class="row"><label class="tg"><input type="checkbox" data-chg="remindOn" ' + (st.remindOn ? 'checked' : '') + '>수학 시간 알림</label><label class="fld" style="width:150px"><input type="time" data-in="remindTime" value="' + esc(st.remindTime) + '" aria-label="알림 시간"></label><span class="note">(기본: 꺼짐)</span></div>' +
     '<p class="note">알림은 지금은 앱을 열었을 때 홈 화면에 안내로 보여요. 기기 알림은 실제 앱에서 연결해요.</p></section>' +
@@ -1708,7 +2045,9 @@ document.addEventListener('click', e => {
     case 'digit': return pickDigit(Number(v));
     case 'back': return backDigit();
     case 'ok': return submit();
-    case 'hint': V.game.hint = Math.min(4, V.game.hint + 1); sfx.tap(); break;
+    case 'chk': startGame(true); return;
+    case 'chkp': V.mode = 'child'; startGame(true); return;
+    case 'hint': V.game.hint = Math.min(4, V.game.hint + 1); if (V.game.hint >= 3 && V.game.logRef) V.game.logRef.lh = 1; if (V.game.logRef) V.game.logRef.h = Math.max(V.game.logRef.h || 0, V.game.hint); sfx.tap(); break;
     case 'skip': return skip();
     case 'next': V.game.tok++; return advance();
     case 'more': return moreGame();
@@ -1851,7 +2190,7 @@ document.addEventListener('visibilitychange', () => {   // 앱이 백그라운�
   else if (g.hid) { g.qStart += Date.now() - g.hid; g.hid = 0; render(); }
 });
 /* ===== 효과 엔진: 아바타 위에 반짝이·눈 같은 움직임을 그려요. 효과 캔버스(.fxc/.fxb)가 화면에 있을 때만 돌아요 ===== */
-const FXSTATE = new WeakMap(), FXRATE = { sparkle: 9, heart: 2.4, snow: 9, bubble: 1.8, petal: 4 };
+const FXSTATE = new WeakMap(), FXRATE = { sparkle: 9, heart: 2.4, bubble: 1.8 };
 let FX_RUN = false, FX_LAST = 0;
 const fr = (a, b) => a + Math.random() * (b - a);
 const FX_REDUCE = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1861,18 +2200,17 @@ function fxMake(kind, w, h, pre) {
   const Y = a => pre ? fr(0, h) : a, pk = arr => arr[Math.floor(fr(0, arr.length))];
   if (kind === 'sparkle') return { x: fr(.18, .82) * w, y: fr(.08, .92) * h, r: fr(5, 13), age: pre ? fr(0, 1) : 0, life: fr(1.4, 2.6), c: pk(['#FFD84D', '#FFFFFF', '#FFB3D1', '#9FDBFF']) };
   if (kind === 'heart') return { x: fr(.15, .85) * w, y: Y(h + 10), r: fr(9, 18), vy: fr(38, 70), sw: fr(10, 26), ph: fr(0, 6.3), age: fr(0, 5), life: 99, c: pk(['#FF6F91', '#FF9AB5', '#FF4D6D']) };
-  if (kind === 'snow') return { x: fr(0, w), y: Y(-8), r: fr(2, 5.5), vy: fr(26, 55), sw: fr(6, 16), ph: fr(0, 6.3), age: fr(0, 5), life: 99 };
   if (kind === 'bubble') return { x: fr(.1, .9) * w, y: Y(h + 20), r: fr(10, 26), vy: fr(24, 52), sw: fr(8, 20), ph: fr(0, 6.3), age: fr(0, 5), life: 99 };
-  if (kind === 'petal') return { x: fr(0, w), y: Y(-10), r: fr(6, 11), vy: fr(28, 48), vx: fr(6, 18), rot: fr(0, 6.3), vr: fr(-2, 2), sw: fr(6, 14), ph: fr(0, 6.3), age: fr(0, 5), life: 99, c: pk(['#FFB7D0', '#FFC9DC', '#FF9EC0']) };
 }
 function fxFrame(cv, now, dt) {
   const kind = cv.dataset.fx, front = cv.classList.contains('fxc'), r = cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
   if (r.width < 10 || r.height < 10) return;
+  if (FX_PAIR.indexOf(kind) >= 0) { if (front) fxPairFrame(cv, now, dt, r, d); return; }   // 번개·에너지 충전·불꽃놀이는 앞/뒤 캔버스를 함께 그림
   let st = FXSTATE.get(cv);
   if (!st || Math.abs(st.w - r.width) > 1 || Math.abs(st.h - r.height) > 1) {
     cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
     st = { w: r.width, h: r.height, P: [], acc: 0 }; FXSTATE.set(cv, st);
-    if (front && ['snow', 'petal', 'heart', 'bubble'].indexOf(kind) >= 0) { const n = Math.round(FXRATE[kind] * (kind === 'heart' || kind === 'bubble' ? 9 : 11)); for (let i = 0; i < n; i++) st.P.push(fxMake(kind, st.w, st.h, true)); }
+    if (front && ['heart', 'bubble'].indexOf(kind) >= 0) { const n = Math.round(FXRATE[kind] * 9); for (let i = 0; i < n; i++) st.P.push(fxMake(kind, st.w, st.h, true)); }
   }
   const c = cv.getContext('2d'), w = st.w, h = st.h; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
   if (!front) {   // 무지개는 아바타 뒤에
@@ -1889,13 +2227,11 @@ function fxFrame(cv, now, dt) {
     p.age += dt;
     if (kind === 'sparkle') { const k = Math.sin(Math.PI * Math.min(p.age / p.life, 1)); c.globalAlpha = k; c.fillStyle = p.c; fxStar(c, p.x, p.y, p.r * (.5 + k * .7), p.age * 1.2); }
     else if (kind === 'heart') { p.y -= p.vy * dt; c.globalAlpha = Math.max(0, Math.min(1, p.y / (h * .3))) * .9; c.fillStyle = p.c; fxHeart(c, p.x + Math.sin(p.age * 1.6 + p.ph) * p.sw, p.y, p.r); }
-    else if (kind === 'snow') { p.y += p.vy * dt; c.globalAlpha = .9; c.fillStyle = '#fff'; c.shadowColor = 'rgba(120,160,200,.6)'; c.shadowBlur = 4; c.beginPath(); c.arc(p.x + Math.sin(p.age * 1.3 + p.ph) * p.sw, p.y, p.r, 0, 6.3); c.fill(); c.shadowBlur = 0; }
     else if (kind === 'bubble') {
       p.y -= p.vy * dt; const x = p.x + Math.sin(p.age * 1.2 + p.ph) * p.sw, g = c.createRadialGradient(x - p.r * .35, p.y - p.r * .35, p.r * .1, x, p.y, p.r);
       g.addColorStop(0, 'rgba(255,255,255,.85)'); g.addColorStop(.45, 'rgba(170,220,255,.18)'); g.addColorStop(1, 'rgba(255,170,230,.35)');
       c.globalAlpha = .95; c.fillStyle = g; c.beginPath(); c.arc(x, p.y, p.r, 0, 6.3); c.fill(); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5; c.stroke();
     }
-    else if (kind === 'petal') { p.y += p.vy * dt; p.x += p.vx * dt; p.rot += p.vr * dt; if (p.x > w + 20) p.x = -20; c.save(); c.translate(p.x + Math.sin(p.age * 1.4 + p.ph) * p.sw, p.y); c.rotate(p.rot); c.globalAlpha = .9; c.fillStyle = p.c; c.beginPath(); c.ellipse(0, 0, p.r, p.r * .55, 0, 0, 6.3); c.fill(); c.restore(); }
     else if (kind === 'meteor') {
       p.x += p.vx * dt; p.y += p.vy * dt; const a = Math.max(0, 1 - p.age / p.life), n = Math.hypot(p.vx, p.vy), dx = p.vx / n, dy = p.vy / n, g = c.createLinearGradient(p.x, p.y, p.x - dx * p.len, p.y - dy * p.len);
       g.addColorStop(0, 'rgba(255,255,255,' + a + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
@@ -1906,6 +2242,89 @@ function fxFrame(cv, now, dt) {
   }
   st.P = P.filter(p => p.age < p.life && p.y > -40 && p.y < h + 60 && p.x > -60 && p.x < w + 60);
 }
+/* ----- 번개 · 에너지 충전 · 불꽃놀이: 아바타 뒤(빛·불꽃)와 앞(선·입자)을 함께 그림 ----- */
+let FW = 0, FH = 0, FST = null;
+function fxPairFrame(cv, now, dt, r, d) {
+  const kind = cv.dataset.fx, bk = cv.parentElement && cv.parentElement.querySelector('canvas.fxb');
+  if (!bk) return;
+  let st = FXSTATE.get(cv);
+  if (!st || Math.abs(st.w - r.width) > 1 || Math.abs(st.h - r.height) > 1) {
+    cv.width = bk.width = Math.round(r.width * d); cv.height = bk.height = Math.round(r.height * d);
+    st = { w: r.width, h: r.height, X: { bolts: [], nextBolt: 0, flash: 0, parts: [], rings: [], nextRing: 0, acc: 0, fw: [], sp: [], flashes: [], nextFw: 0 } }; FXSTATE.set(cv, st);
+  }
+  const c = cv.getContext('2d'), b = bk.getContext('2d');
+  c.setTransform(d, 0, 0, d, 0, 0); b.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, st.w, st.h); b.clearRect(0, 0, st.w, st.h);
+  if (FX_REDUCE) return;
+  FW = st.w; FH = st.h; FST = st.X;
+  (kind === 'bolt' ? fxBolt : kind === 'charge' ? fxCharge : fxFw)(c, b, now, dt);
+}
+function fxHaze(c,col,a,pul){const g=c.createRadialGradient(FW/2,FH*.62,20,FW/2,FH*.62,FW*.8*pul);g.addColorStop(0,'rgba(8,14,40,'+a+')');g.addColorStop(.5,col);g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(0,0,FW,FH)}
+function fxMkBolt(x1,y1,x2,y2,jit,branch){
+  const n=Math.max(4,Math.round(Math.hypot(x2-x1,y2-y1)/15)),dx=(x2-x1)/n,dy=(y2-y1)/n,l=Math.hypot(dx,dy)||1,nx=-dy/l,ny=dx/l,pts=[[x1,y1]];
+  for(let i=1;i<n;i++){const o=fr(-jit,jit);pts.push([x1+dx*i+nx*o,y1+dy*i+ny*o])}
+  pts.push([x2,y2]);const br=[];
+  if(branch)for(let i=2;i<n-1;i++)if(Math.random()<.2){const a=Math.atan2(dy,dx)+fr(.5,1)*(Math.random()<.5?1:-1),L=fr(25,55);br.push(fxMkBolt(pts[i][0],pts[i][1],pts[i][0]+Math.cos(a)*L,pts[i][1]+Math.sin(a)*L,jit*.6,false))}
+  return{pts,br}}
+function fxStrokeBolt(c,bo,w){c.beginPath();bo.pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.lineWidth=w;c.stroke();bo.br.forEach(b=>fxStrokeBolt(c,b,w*.6))}
+function fxBolt(c,b,now,dt){
+  const fl=.8+.2*Math.sin(now/55)*Math.sin(now/23);fxHaze(b,'rgba(40,90,220,'+(.38*fl)+')',.5,.95+Math.sin(now/200)*.05);
+  FST.nextBolt-=dt;
+  if(FST.nextBolt<=0){FST.nextBolt=fr(.06,.26);
+    if(Math.random()<.38){const x=fr(.1,.9)*FW;FST.bolts.push({...fxMkBolt(x,fr(0,.05)*FH,x+fr(-.2,.2)*FW,fr(.6,.95)*FH,22,true),age:0,life:.34,big:true});FST.flash=.32}
+    else{const x=fr(.18,.82)*FW,y=fr(.25,.9)*FH,a=fr(0,6.3),L=fr(70,170);FST.bolts.push({...fxMkBolt(x,y,x+Math.cos(a)*L,y+Math.sin(a)*L,10,true),age:0,life:.28,big:false})}}
+  c.save();c.lineJoin='round';c.lineCap='round';
+  for(const o of FST.bolts){o.age+=dt;const k=1-o.age/o.life;if(k<=0)continue;const a=k*(.7+.3*Math.sin(o.age*90));
+    c.globalAlpha=a;c.shadowColor='#2FA8FF';c.shadowBlur=16;c.strokeStyle='#38B6FF';fxStrokeBolt(c,o,o.big?7:5);
+    c.shadowBlur=6;c.strokeStyle='#BDEBFF';fxStrokeBolt(c,o,o.big?3.4:2.6);c.shadowBlur=0;c.strokeStyle='#FFFFFF';fxStrokeBolt(c,o,o.big?1.6:1.2)}
+  c.restore();FST.bolts=FST.bolts.filter(o=>o.age<o.life);
+  if(FST.flash>0){c.globalAlpha=FST.flash;c.fillStyle='#CFE8FF';c.fillRect(0,0,FW,FH);c.globalAlpha=1;FST.flash=Math.max(0,FST.flash-dt*1.6)}}
+const FX_NEON=['#FF2BD6','#00F0FF','#B6FF00','#FFE600','#FF7A00','#A855FF'];
+function fxCharge(c,b,now,dt){
+  const pul=.92+Math.sin(now/260)*.08,hue=(now/18)%360;
+  fxHaze(b,'hsla('+hue+',100%,55%,'+(.26*pul)+')',.6,pul);
+  b.save();b.globalCompositeOperation='lighter';
+  [[0,.55,.62],[140,.8,.5],[260,.35,.4]].forEach((e,i)=>{b.save();b.translate(FW/2+Math.sin(now/900+i)*FW*.04,FH*e[1]);b.scale(e[2],1.35);
+    const gg=b.createRadialGradient(0,0,0,0,0,FW*.5);gg.addColorStop(0,'hsla('+((hue+e[0])%360)+',100%,60%,'+(.42*pul)+')');gg.addColorStop(.5,'hsla('+((hue+e[0])%360)+',100%,55%,'+(.16*pul)+')');gg.addColorStop(1,'hsla('+((hue+e[0])%360)+',100%,55%,0)');
+    b.fillStyle=gg;b.beginPath();b.arc(0,0,FW*.5,0,6.3);b.fill();b.restore()});b.restore();
+  FST.acc+=100*dt;while(FST.acc>=1){FST.acc-=1;const x=fr(.08,.92)*FW;FST.parts.push({x,y:fr(.72,1.0)*FH,vy:-fr(130,260),vx:(FW/2-x)*fr(.12,.4),age:0,life:fr(.8,1.5),w:Math.random()<.35?3.6:2.4,col:FX_NEON[Math.floor(fr(0,FX_NEON.length))]})}
+  FST.nextRing-=dt;if(FST.nextRing<=0){FST.nextRing=.7;FST.rings.push({age:0,life:1.1,col:FX_NEON[FST.ringN=(FST.ringN||0)+1,FST.ringN%FX_NEON.length]})}
+  c.save();c.lineCap='round';
+  for(const p of FST.parts){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;const k=p.age/p.life,a=Math.sin(Math.PI*Math.min(k,1));
+    c.globalAlpha=a;c.shadowColor=p.col;c.shadowBlur=12;c.strokeStyle=p.col;c.lineWidth=p.w;c.beginPath();c.moveTo(p.x,p.y);c.lineTo(p.x-p.vx*.08,p.y-p.vy*.08);c.stroke();
+    c.shadowBlur=0;c.strokeStyle='#fff';c.lineWidth=p.w*.35;c.beginPath();c.moveTo(p.x,p.y);c.lineTo(p.x-p.vx*.03,p.y-p.vy*.03);c.stroke()}
+  for(const r of FST.rings){r.age+=dt;const k=r.age/r.life,rx=FW*(.1+.44*k);c.globalAlpha=(1-k)*.95;c.shadowColor=r.col;c.shadowBlur=14;c.strokeStyle=r.col;c.lineWidth=4.5*(1-k)+1;c.beginPath();c.ellipse(FW/2,FH*.94,rx,rx*.2,0,0,6.3);c.stroke()}
+  c.restore();FST.parts=FST.parts.filter(p=>p.age<p.life);FST.rings=FST.rings.filter(r=>r.age<r.life)}
+function fxFw(c,b,now,dt){
+  fxHaze(b,'rgba(30,20,90,.45)',.7,1);
+  const GOLD=['#FFD86B','#FFF1B8','#FFC247'],PAL=[FX_NEON,['#FF4D6D','#FF9EB5','#FFD1DC'],['#4DD2FF','#A5EBFF','#FFFFFF'],['#B07CFF','#E0C8FF','#FF8AD8'],['#7CFF9E','#D9FFE3','#FFF37A']];
+  FST.fw=FST.fw||[];FST.sp=FST.sp||[];FST.flashes=FST.flashes||[];
+  const launch=(del)=>{const big=Math.random()<.4,sz=big?fr(1.7,2.5):fr(.6,1.5),kind=['peony','peony','willow','ring','multi','multi'][Math.floor(fr(0,6))];
+    FST.fw.push({sz,kind,wait:del||0,x:(Math.random()<.5?fr(.08,.32):fr(.68,.92))*FW,y:FH*1.02,ty:fr(big?.18:.1,big?.45:.5)*FH,vy:-fr(420,560),pal:Math.floor(fr(0,PAL.length))})};
+  FST.nextFw=(FST.nextFw||0)-dt;
+  if(FST.nextFw<=0){FST.nextFw=fr(.5,1.0);launch(0);
+    if(Math.random()<.22){launch(.15);launch(.35);launch(.55)}}
+  const add=(x,y,a,sp,col,o)=>FST.sp.push(Object.assign({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,age:0,life:1.3,col,w:2.4,g:70,d:.985,tail:.03,crk:0},o));
+  b.save();b.globalCompositeOperation='lighter';b.lineCap='round';
+  for(const r of FST.fw){if(r.wait>0){r.wait-=dt;continue}
+    b.globalAlpha=.9;b.strokeStyle='#FFE9B0';b.lineWidth=2.6;b.beginPath();b.moveTo(r.x,r.y);b.lineTo(r.x,r.y+26);b.stroke();r.y+=r.vy*dt;
+    if(r.y<=r.ty){r.dead=true;const sz=r.sz,pal=PAL[r.pal],x=r.x,y=r.y;FST.flashes.push({x,y,age:0,sz});
+      const N=(k)=>Math.round(k*(.6+sz*.55));
+      if(r.kind==='willow'){const n=N(60);for(let i=0;i<n;i++){const a=i/n*6.283+fr(-.04,.04);add(x,y,a,fr(90,170)*sz,GOLD[i%3],{life:fr(2,2.8),g:95,d:.975,w:2+sz*.7,tail:.045,crk:Math.random()<.25?1:0})}}
+      else if(r.kind==='ring'){const n=N(46);for(let i=0;i<n;i++){const a=i/n*6.283;add(x,y,a,150*sz,pal[0],{life:fr(1.1,1.4),w:2+sz*.8})}
+        const m=N(26);for(let i=0;i<m;i++){const a=i/m*6.283+.1;add(x,y,a,85*sz,pal[2],{life:fr(1,1.3),w:2+sz*.6})}
+        const h=N(14);for(let i=0;i<h;i++)add(x,y,fr(0,6.283),fr(10,60)*sz,'#FFF',{life:fr(.6,1),w:2})}
+      else{ // peony / multi: 3 concentric layers + glitter core
+        const layers=r.kind==='multi'?3:2;
+        for(let L=0;L<layers;L++){const n=N(42-L*8),base=(200-L*60)*sz,col=r.kind==='multi'?pal[L%pal.length]:pal[0],off=fr(0,6.28);
+          for(let i=0;i<n;i++){const a=off+i/n*6.283+fr(-.04,.04);add(x,y,a,base*fr(.93,1.07),col,{life:fr(1.1,1.7)*(.8+sz*.2),w:1.8+sz*.8,crk:L===0&&Math.random()<.2?1:0})}}
+        const g=N(18);for(let i=0;i<g;i++)add(x,y,fr(0,6.283),fr(20,90)*sz,'#FFF4C8',{life:fr(.9,1.5),w:1.6,g:40})}}}
+  for(const p of FST.sp){p.age+=dt;p.vy+=p.g*dt;p.vx*=p.d;p.vy*=p.d;const px=p.x,py=p.y;p.x+=p.vx*dt;p.y+=p.vy*dt;const k=p.age/p.life;
+    b.globalAlpha=Math.max(0,1-k)*.95;b.strokeStyle=p.col;b.shadowColor=p.col;b.shadowBlur=8;b.lineWidth=p.w*(1-k*.5);b.beginPath();b.moveTo(px-p.vx*p.tail,py-p.vy*p.tail);b.lineTo(p.x,p.y);b.stroke();
+    if(p.crk&&k>.8&&!p.cd){p.cd=1;p.age=p.life;for(let j=0;j<5;j++)FST.sp.push({x:p.x,y:p.y,vx:fr(-50,50),vy:fr(-50,50),age:0,life:fr(.25,.45),col:'#FFF4C8',w:1.6,g:20,d:.95,tail:.03,crk:0})}}
+  b.shadowBlur=0;
+  for(const f of FST.flashes){f.age+=dt;const k=f.age/.35;if(k<1){const g=b.createRadialGradient(f.x,f.y,2,f.x,f.y,70*f.sz*(.4+k));g.addColorStop(0,'rgba(255,255,255,'+(.85*(1-k))+')');g.addColorStop(1,'rgba(255,255,255,0)');b.globalAlpha=1;b.fillStyle=g;b.fillRect(f.x-90*f.sz,f.y-90*f.sz,180*f.sz,180*f.sz)}}
+  b.restore();FST.fw=FST.fw.filter(r=>!r.dead);FST.sp=FST.sp.filter(p=>p.age<p.life);FST.flashes=FST.flashes.filter(f=>f.age<.35)}
+
 function fxTick(now) {
   const cs = document.querySelectorAll('canvas.fxc,canvas.fxb');
   if (!cs.length) { FX_RUN = false; return; }
