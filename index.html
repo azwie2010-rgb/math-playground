@@ -330,6 +330,7 @@ textarea{width:100%;font:inherit;border:2px solid var(--line);border-radius:12px
 .pickbox{border-radius:16px;background:var(--leafs);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 .ulk{display:grid;gap:6px;background:var(--bg);border-radius:14px;padding:10px 12px;margin-top:6px;width:100%}
 .ulk .ok{color:var(--leafd);font-weight:800}.ulk .no{color:#B5502B;font-weight:800}
+.intro{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;animation:introIn .35s ease both}.intro .av{max-width:300px}.introt{font-size:26px;font-weight:800;text-align:center}@keyframes introIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){.intro{animation:none}}
 canvas.fxb,canvas.fxc{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}canvas.fxb{z-index:0}.av img.avatar,.resav img.avatar{z-index:1}canvas.fxc{z-index:2}.sech{font-family:var(--disp);font-size:20px;margin:14px 0 6px}.item.fxi .fxic{height:96px;width:100%;display:flex;align-items:center;justify-content:center;background:var(--skys);border-radius:14px}
 </style>
 
@@ -377,9 +378,9 @@ const MAX_LEVEL = 10;
 /* 단계 정의. pass: 해금 정답률(20문항 중) / blankMin: 해금 판정 20문항 안에 들어가야 하는 빈칸 문제 수
    max: 수 범위 / types: 문제 형식 비중 / bpA: 빈칸이 첫째 수 자리에 올 확률 / ops: 나오는 계산 */
 const LEVELS = [
-  { n: 1, name: '10 이내 ±1', pass: 0.9, blankMin: 4, max: 10, ops: '+-', bpA: 0, types: { eq: .3, pic: .2, blank: .3, line: .2 } },
-  { n: 2, name: '10 이내 +2', pass: 0.9, blankMin: 4, max: 10, ops: '+', bpA: 0, types: { eq: .3, pic: .2, blank: .3, line: .2 } },
-  { n: 3, name: '10 이내 −2 (홀수·수직선)', pass: 0.9, blankMin: 4, max: 10, ops: '-', bpA: 0, types: { eq: .2, pic: .15, blank: .25, line: .4 }, autoLine: true },
+  { n: 1, name: '10 이내 ±1', pass: 0.9, blankMin: 4, max: 10, ops: '+-', bpA: 0.2, types: { eq: .3, pic: .2, blank: .3, line: .2 } },
+  { n: 2, name: '10 이내 +2', pass: 0.9, blankMin: 4, max: 10, ops: '+', bpA: 0.2, types: { eq: .3, pic: .2, blank: .3, line: .2 } },
+  { n: 3, name: '10 이내 −2 (홀수·수직선)', pass: 0.9, blankMin: 4, max: 10, ops: '-', bpA: 0.2, types: { eq: .2, pic: .15, blank: .25, line: .4 }, autoLine: true },
   { n: 4, name: '10 이내 ±3', pass: 0.9, blankMin: 5, max: 10, ops: '+-', bpA: 0.2, types: { eq: .3, pic: .2, blank: .3, line: .2 } },
   { n: 5, name: '합이 10이 되는 수 (10의 보수)', pass: 0.9, blankMin: 5, max: 10, ops: '+-', bpA: 0.2, types: { eq: .25, pic: .15, blank: .4, line: .2 } },
   { n: 6, name: '10 이내 ±4~5', pass: 0.9, blankMin: 5, max: 10, ops: '+-', bpA: 0.2, types: { eq: .3, pic: .2, blank: .3, line: .2 } },
@@ -398,7 +399,7 @@ const AVATAR_DIR = 'assets/avatar/';
 const COSTUMES = [
   { id: 'base', name: '기본 모습', price: 0, image: AVATAR_DIR + 'base_character.png' },
   { id: 'explorer', name: '꼬마 탐험가', price: 100, image: AVATAR_DIR + 'explorer.png' },
-  { id: 'astronaut', name: '우주비행사', price: null, soon: true, image: AVATAR_DIR + 'astronaut.png' }   // soon: 만드는 중 (아직 살 수 없음)
+  { id: 'astronaut', name: '우주비행사', price: 120, image: AVATAR_DIR + 'astronaut.png' }
 ];
 /* 효과: 옷과 따로 하나 고를 수 있는 겹침 층. 모양은 ui.js의 fxDraw에서 그림. 새 효과는 여기 한 줄 + fxDraw 한 가지 */
 const EFFECTS = [
@@ -538,7 +539,7 @@ function defaultShop() {
       { id: 'r4', name: '외식권', cost: 60 },
       { id: 'r5', name: '키즈카페 가기', cost: 100 }
     ],
-    spent: 0, log: []
+    spent: 0, log: [], pending: []
   };
 }
 function addNewRewards(sh) {
@@ -552,7 +553,7 @@ function addNewRewards(sh) {
   return sh;
 }
 function migrateShop(S) {
-  if (S.shop && S.shop.items) { addNewRewards(S.shop); return S; }
+  if (S.shop && S.shop.items) { addNewRewards(S.shop); if (!Array.isArray(S.shop.pending)) S.shop.pending = []; return S; }
   const sh = defaultShop(), g = S.goal || {};
   if (g.name && g.cost && (g.name !== '키즈카페 가기' || g.cost !== 100)) {
     const last = sh.items.find(i => i.id === 'r5'); last.name = g.name; last.cost = g.cost;
@@ -561,7 +562,24 @@ function migrateShop(S) {
   S.shop = addNewRewards(sh); return S;
 }
 function starsEarned(S) { return totalStars(S); }
-function starsAvail(S) { return Math.max(0, totalStars(S) - (S.shop.spent || 0)); }
+const pendingCost = S => (S.shop.pending || []).reduce((x, r) => x + r.cost, 0);
+function starsAvail(S) { return Math.max(0, totalStars(S) - (S.shop.spent || 0) - pendingCost(S)); }
+/* 별 교환 요청: 아이가 고르면 별이 묶이고, 부모님이 승인하면 차감, 거절하면 돌아온다 */
+function requestReward(S, id, today) {
+  const it = S.shop.items.find(x => x.id === id);
+  if (!it) return { err: 'none' };
+  S.shop.pending = S.shop.pending || [];
+  if (S.shop.pending.some(r => r.itemId === id)) return { err: 'dup' };
+  if (starsAvail(S) < it.cost) return { err: 'low' };
+  const r = { id: 'q' + Date.now() + Math.floor(Math.random() * 1000), itemId: id, name: it.name, cost: it.cost, date: today };
+  S.shop.pending.push(r); return { req: r };
+}
+function resolveRequest(S, rid, ok, today) {
+  const i = (S.shop.pending || []).findIndex(r => r.id === rid); if (i < 0) return null;
+  const r = S.shop.pending.splice(i, 1)[0];
+  if (ok) { S.shop.spent += r.cost; S.shop.log.push({ date: today, name: r.name, cost: r.cost }); }
+  return r;
+}
 function redeemReward(S, id, today) {
   const it = S.shop.items.find(x => x.id === id);
   if (!it || starsAvail(S) < it.cost) return null;
@@ -647,6 +665,20 @@ function guessErr(p, inp, outcome) {
   if (Math.abs(d) <= 2) return '세기 실수 (±2)';
   return '기타';
 }
+/* 틀린 뒤 아이에게 보여 줄 짧은 안내 (정답은 알려 주지 않고 생각할 방향만) */
+function errGuide(p, inp) {
+  const e = guessErr(p, inp, 'wrong');
+  switch (e) {
+    case '빈칸에 결과를 씀': return '빈칸에는 식을 완성하는 수가 들어가요. 맨 끝의 수는 이미 있어요!';
+    case '주어진 수를 그대로 씀': return '식에 있는 수를 그대로 쓴 것 같아요. 구해야 하는 수는 따로 있어요.';
+    case '홀수에서 한 칸 더 건너뜀': return '홀수에서 시작하면 한 칸 더 갈 수 있어요. 수직선으로 확인해 볼까요?';
+    case '한 칸 차이 (세기 실수)': return '거의 다 왔어요! 하나만 더 세어 볼까요?';
+    case '덧·뺄셈을 바꿔 계산': return '더하기인지 빼기인지 기호를 다시 볼까요?';
+    case '10 묶음 실수': return '10을 묶어서 세었는지 다시 확인해 볼까요?';
+    case '세기 실수 (±2)': return '조금만 더 가까워요! 손가락으로 천천히 세어 볼까요?';
+    default: return null;
+  }
+}
 function bump(S, key, ok) { const c = S.cat[key] || (S.cat[key] = { ok: 0, n: 0 }); c.n++; if (ok) c.ok++; }
 
 /* ===== 게임 출제 ===== */
@@ -710,6 +742,11 @@ function buildBatch(S, nReg, nChal, game, today, nReview, quotas) {
       const bq = Math.min(st.blankNeed, Math.ceil(nReg * 0.5)), ex = quotas.find(q => q.t === 'blank' && !q.op);
       if (ex) ex.n = Math.max(ex.n, bq); else quotas.push({ t: 'blank', n: bq });
     }
+  }
+  /* 약점 추천 조합(연산×형식)을 이번 묶음에 2문제 섞는다 (복습 문제도 같은 조합이면 센다) */
+  if (!game.check) {
+    const rp = reviewPick(S);
+    if (rp && levelDef(S.level).types[rp.kind === 'blankA' || rp.kind === 'blankB' ? 'blank' : rp.kind] !== undefined) quotas.push({ t: rp.kind === 'blankA' || rp.kind === 'blankB' ? 'blank' : rp.kind, op: rp.op, n: 2 });
   }
   /* 오늘 미션이 문제 종류를 요구하면, 처음 묶음 안에 그 종류를 미션 개수보다 1개 더 확정으로 넣는다 (복습 문제도 같은 종류면 센다) */
   const forced = [], hit = (p, q) => (q.t ? p.t === q.t : true) && (q.op ? p.op === q.op : true);
@@ -1061,7 +1098,7 @@ function recentWrongs(S, n) {
     return { d: e.d, text: probText(p), input: e.i, ans: p.ans, sec: Math.round(e.ms / 100) / 10, lineHint: !!e.lh, hint: e.h, et: e.et || '기타' };
   });
 }
-/* 오늘의 3분 복습: 연산×형식 조합 중 정답률이 가장 낮은 한 가지 (3문제 이상 푼 조합만) */
+/* 오늘의 약점 추천: 연산×형식 조합 중 정답률이 가장 낮은 한 가지 (3문제 이상 푼 조합만) */
 function reviewPick(S) {
   const m = matrix(S);
   let best = null;
@@ -1106,7 +1143,7 @@ function seedDemo(S, today) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { pickMissions, lastLog, tagOf, tagLabel, TAG_NAME, KIND_NAME, KINDS, kindOf, guessErr, migrateLevels, migrateEffects, unlockStatus, skipStatus, finishCheck, levelDef, matrix, attemptStats, recentWrongs, reviewPick, genLoopProblem, misAvail, CFG, LEVELS, TYPE_NAME, totalStars, defaultShop, migrateShop, starsAvail, redeemReward, COSTUMES, EFFECTS, effectById, buyFx, wearFx, missionQuotas, MIS, costumeById, migrateCostumes, weakScore, MAX_LEVEL, freshKid, dayRec, buildBatch, applyResult, comboBonus, checkLevelUp, saveWorksheet, streakOf, dailyMissions, weeklyMissions, checkBadges, buyItem, wearItem, makeProblem, genProblem, genChallenge, levelOf, addDays, dkey, monthReport, series, weakness, seedDemo, probText };
+  module.exports = { pickMissions, lastLog, tagOf, tagLabel, TAG_NAME, KIND_NAME, KINDS, kindOf, guessErr, errGuide, requestReward, resolveRequest, migrateLevels, migrateEffects, unlockStatus, skipStatus, finishCheck, levelDef, matrix, attemptStats, recentWrongs, reviewPick, genLoopProblem, misAvail, CFG, LEVELS, TYPE_NAME, totalStars, defaultShop, migrateShop, starsAvail, redeemReward, COSTUMES, EFFECTS, effectById, buyFx, wearFx, missionQuotas, MIS, costumeById, migrateCostumes, weakScore, MAX_LEVEL, freshKid, dayRec, buildBatch, applyResult, comboBonus, checkLevelUp, saveWorksheet, streakOf, dailyMissions, weeklyMissions, checkBadges, buyItem, wearItem, makeProblem, genProblem, genChallenge, levelOf, addDays, dkey, monthReport, series, weakness, seedDemo, probText };
 }
 
 /* ===== 저장: 내 계정의 비공개 클라우드(db). 못 쓰면 이 기기 브라우저에만 저장 ===== */
@@ -1173,6 +1210,15 @@ async function cloudFlush() {
     }
   }
 }
+function deleteKid(id) {
+  if (!ROOT.kids[id] || Object.keys(ROOT.kids).length < 2) { V.kidDel = null; return; }
+  const at = Date.now();
+  delete ROOT.kids[id]; ROOT.deleted = ROOT.deleted || {}; ROOT.deleted[id] = at;
+  if (ROOT.cur === id) ROOT.cur = Object.keys(ROOT.kids)[0];
+  V.kidDel = null; delete CLOUD.dirty[id]; CLOUD.synced[id] = 'del';
+  if (CLOUD.col) CLOUD.col.doc(id).set({ deleted: true, at: at, name: '' }).catch(() => { CLOUD.note = '서버에서 지우지 못했어요.'; });   // 지운 표시를 남겨 다른 기기에서 되살아나지 않게 함
+  save(); toast('프로필을 지웠어요');
+}
 function cloudRefresh() { if (typeof render === 'function' && !V.game) render(); }
 function cloudApply(snap) {
   if (snap.metadata.hasPendingWrites) return;
@@ -1181,6 +1227,11 @@ function cloudApply(snap) {
   let changed = false;
   snap.docs.forEach(d => {
     const v = d.data(); let kid;
+    if (v.deleted) {
+      const did = d.id; ROOT.deleted = ROOT.deleted || {}; ROOT.deleted[did] = Number(v.at) || 1; CLOUD.synced[did] = 'del'; delete CLOUD.dirty[did];
+      if (ROOT.kids[did] && Object.keys(ROOT.kids).length > 1 && !(V.game && did === ROOT.cur)) { delete ROOT.kids[did]; if (ROOT.cur === did) ROOT.cur = Object.keys(ROOT.kids)[0]; changed = true; }
+      return;
+    }
     try { kid = normKid(JSON.parse(v.json)); } catch (e) { return; }
     const id = d.id, at = Number(v.at) || 0;
     if (v.json === CLOUD.synced[id]) return;
@@ -1286,6 +1337,16 @@ function backupBlock() {
 }
 
 /* ===== 화면 상태 ===== */
+let INTRO_T = 0;
+function endIntro() {
+  const g = V.game; clearTimeout(INTRO_T);
+  if (!V.intro) return;
+  V.intro = false; if (g) g.qStart = Date.now(); render();
+}
+function introView() {
+  const s = S();
+  return '<section class="card intro" data-act="intro-skip" role="button" aria-label="눌러서 바로 시작"><div class="av">' + fxBack(s.fx) + avatarImg(s.costume) + fxFront(s.fx) + '</div><div class="introt">' + esc(s.name) + ', 준비됐나요?</div><div class="note">화면을 누르면 바로 시작해요</div></section>';
+}
 const V = {
   mode: 'child', tab: 'home', ptab: 'ws',
   deco: { sel: null }, reveal: null, pin: null,
@@ -1369,6 +1430,10 @@ function limitReached() {
   return secToday(s, today()) + extra >= s.settings.limitMin * 60;
 }
 function nextRewardHtml(s) {
+  const wait = (s.shop.pending || []).map(r => '<p class="note" style="color:var(--sunink)">“' + esc(r.name) + '” 기다리는 중이에요</p>').join('');
+  return wait + nextRewardHtml2(s);
+}
+function nextRewardHtml2(s) {
   const av = starsAvail(s), next = s.shop.items.slice().sort((x, y) => x.cost - y.cost).find(i => i.cost > av);
   if (!s.shop.items.length) return '<p class="note">부모님이 별상점에 보상을 넣어 주세요.</p>';
   if (!next) return '<p class="note">모든 보상을 바꿀 수 있어요! 별상점에 가 보세요.</p>';
@@ -1471,13 +1536,14 @@ function decoView(mode) {
 function starView() {
   const s = S(), av = starsAvail(s);
   const rows = s.shop.items.slice().sort((x, y) => x.cost - y.cost).map(it => {
-    const can = av >= it.cost;
+    const can = av >= it.cost, wait = (s.shop.pending || []).some(r => r.itemId === it.id);
+    if (wait) return '<div class="rw wait"><div class="rwt"><b>' + esc(it.name) + '</b><span class="price">' + starIc() + it.cost + '</span></div><span class="note">기다리는 중이에요. 부모님이 확인해 주실 거예요.</span></div>';
     return '<div class="rw ' + (can ? 'can' : '') + '"><div class="rwt"><b>' + esc(it.name) + '</b><span class="price">' + starIc() + it.cost + '</span></div>' + bar(av, it.cost, can ? 'leaf' : 'sun') +
       (can ? '<button class="btn sun" data-act="redeem" data-v="' + it.id + '">바꾸기</button>' : '<span class="note">별 ' + (it.cost - av) + '개 더 모으면 바꿀 수 있어요</span>') + '</div>';
   }).join('');
   const log = s.shop.log.slice().reverse().slice(0, 8).map(l => '<p>' + esc(l.date) + ' · ' + esc(l.name) + ' <span class="note">(별 ' + l.cost + '개)</span></p>').join('');
   return '<section class="card"><div class="row"><h2 class="grow">별상점</h2><span class="pill">' + starIc() + '<b>' + av + '</b></span></div>' +
-    '<p class="note" style="margin:6px 0 10px">오늘의 미션을 하면 별을 받아요 (하루 최대 3개). 별로 부모님과 약속한 진짜 보상을 바꿀 수 있어요. 바꿀 때는 부모님이 비밀번호를 눌러 주세요. 코스튬을 사도 별은 줄지 않아요.</p>' +
+    '<p class="note" style="margin:6px 0 10px">오늘의 미션을 하면 별을 받아요 (하루 최대 3개). 별로 부모님과 약속한 진짜 보상을 바꿀 수 있어요. 고르면 부모님께 요청이 가요. 코스튬을 사도 별은 줄지 않아요.</p>' +
     '<div class="rws">' + (rows || '<p class="sub">부모님이 보상을 넣어 주세요.</p>') + '</div></section>' +
     (log ? '<section class="card"><h2>받은 보상</h2>' + log + '</section>' : '');
 }
@@ -1552,7 +1618,10 @@ function startGame(check) {
     g.check = true;
     g.queue = buildBatch(s, n, 0, g, t, 0, [{ t: 'blank', n: Math.ceil(levelDef(s.level).blankMin / 2) }]);
   } else g.queue = buildBatch(s, n, n < CFG.base ? 1 : CFG.chalBase, g, t, Math.min(CFG.revBase, n), missionQuotas(s, t));
-  V.game = g; sfx.tap(); render(); window.scrollTo(0, 0);
+  V.game = g; sfx.tap();
+  V.intro = !FX_REDUCE;   // 입고 있는 옷과 효과를 잠깐 보여 주고 시작 (누르면 건너뜀)
+  if (V.intro) { clearTimeout(INTRO_T); INTRO_T = setTimeout(endIntro, 1500); }
+  render(); window.scrollTo(0, 0);
 }
 function chalSecs() { const s = S(), st = s.settings; if (st.chalTimer === false) return 0; const b = Math.max(3, Number(st.chalSec) || CFG.chalSec); return s.level >= 7 ? Math.max(b, CFG.chalSecBig) : b; }
 function record(p, o, noCoin, chalCoin) {
@@ -1616,9 +1685,10 @@ function submit() {
     }
   } else {
     if (!g.recorded) record(p, 'wrong');
-    g.tries++; g.sel = null; g.input = ''; g.msg = p.chal ? '아직 안 배운 문제였네! 다시 해볼까?' : '다시 해볼까?'; sfx.soft();
+    const guide = errGuide(p, g.sel);
+    g.tries++; g.sel = null; g.input = ''; g.msg = p.chal ? '아직 안 배운 문제였네! 다시 해볼까?' : (guide || '다시 해볼까?'); sfx.soft();
     if (!p.chal && p.op === '-' && levelDef(p.lv).autoLine && g.hint < 3) {   // 3단계(−2): 틀리면 수직선 힌트가 저절로 나옴
-      g.hint = 3; g.autoLine = true; g.msg = '수직선으로 같이 건너가 볼까요?';
+      g.hint = 3; g.autoLine = true; if (!guide) g.msg = '수직선으로 같이 건너가 볼까요?';
       if (g.logRef) g.logRef.lh = 1;
     }
   }
@@ -1856,7 +1926,7 @@ function resultView() {
 
 /* ===== 부모 화면 ===== */
 function parentView() {
-  const tabs = [['ws', '워크지'], ['notes', '오답노트'], ['rep', '리포트'], ['road', '로드맵'], ['goal', '별상점'], ['set', '설정']];
+  const tabs = [['ws', '워크지'], ['notes', '오답노트'], ['rep', '리포트'], ['road', '로드맵'], ['goal', '별상점' + (((S().shop.pending || []).length) ? ' (' + S().shop.pending.length + ')' : '')], ['set', '설정']];
   const body = { ws: wsView, notes: notesView, rep: repView, road: roadView, goal: goalView, set: setView }[V.ptab]();
   return '<header class="top"><div class="who">부모 화면<span class="chip">' + esc(S().name) + '</span></div><button class="btn sky" data-act="child">아이 화면으로</button></header>' +
     '<nav class="ptabs">' + tabs.map(t => '<button class="ptab ' + (V.ptab === t[0] ? 'on' : '') + '" data-act="ptab" data-v="' + t[0] + '">' + t[1] + '</button>').join('') + '</nav>' + body;
@@ -1950,7 +2020,7 @@ function repView() {
     '<div class="stat"><div><b>' + mr.days + '일</b><span>공부한 날</span></div><div><b>' + mr.q + '개</b><span>게임 문제</span></div><div><b>' + (pct(mr.ok, mr.q) === null ? '-' : pct(mr.ok, mr.q) + '%') + '</b><span>게임 정답률</span></div><div><b>' + mr.chalOk + '/' + mr.chalQ + '</b><span>도전 문제</span></div><div><b>' + mr.grad + '개</b><span>복습 졸업</span></div><div><b>' + mr.ws + '장</b><span>워크지</span></div><div><b>' + (pct(mr.wsTotal - mr.wsWrong, mr.wsTotal) === null ? '-' : pct(mr.wsTotal - mr.wsWrong, mr.wsTotal) + '%') + '</b><span>워크지 정답률</span></div><div><b>' + mr.coins + '</b><span>모은 코인</span></div></div>' +
     '<div class="row"><button class="btn sky" data-act="repcopy">리포트 글 복사하기</button><span class="note">가족·선생님께 메시지로 보낼 수 있어요. PDF 저장은 실제 앱에서 연결해요.</span></div>' +
     (V.rep.copy ? '<textarea id="rep-text" readonly>' + esc(V.rep.copy) + '</textarea>' : '') + '</section>' +
-    '<section class="card pcard"><h2>오늘의 3분 복습 추천</h2>' + (rp ? '<div class="pickbox"><b style="font-size:20px">' + esc(rp.opName) + ' · ' + esc(rp.kindName) + '</b><span>최근 정답률 ' + rp.pct + '% (' + rp.ok + '/' + rp.n + ')</span>' + (rp.note ? '<span>' + esc(rp.note) + '</span>' : '') + '<span class="note">같은 유형으로 ' + rp.count + '문제를 3분 동안 천천히 풀어 보세요. 힌트는 수직선부터 써 보면 좋아요.</span></div>' : '<p class="sub">같은 유형을 3문제 이상 풀면 가장 약한 한 가지를 골라 드려요.</p>') + '</section>';
+    '<section class="card pcard"><h2>오늘의 약점 추천</h2>' + (rp ? '<div class="pickbox"><b style="font-size:20px">' + esc(rp.opName) + ' · ' + esc(rp.kindName) + '</b><span>최근 정답률 ' + rp.pct + '% (' + rp.ok + '/' + rp.n + ')</span>' + (rp.note ? '<span>' + esc(rp.note) + '</span>' : '') + '<span class="note">다음 게임에 이 유형이 2문제 섞여 나와요. 따로 풀 필요는 없어요. 막히면 힌트를 수직선부터 써 보세요.</span></div>' : '<p class="sub">같은 유형을 3문제 이상 풀면 가장 약한 한 가지를 골라 드려요.</p>') + '</section>';
 }
 function unlockCard(s) {
   const us = unlockStatus(s);
@@ -1976,14 +2046,15 @@ function goalView() {
   const s = S(), sh = s.shop;
   const rows = sh.items.map(it => '<div class="row"><label class="fld grow">보상<input type="text" id="rw-n-' + it.id + '" data-in="rw-name" data-id="' + it.id + '" value="' + esc(it.name) + '"></label><label class="fld" style="width:110px">필요한 별<input type="number" inputmode="numeric" min="1" id="rw-c-' + it.id + '" data-in="rw-cost" data-id="' + it.id + '" value="' + it.cost + '"></label><button class="btn mini" data-act="rwdel" data-v="' + it.id + '" style="align-self:flex-end">삭제</button></div>').join('');
   const log = sh.log.slice().reverse().map(l => '<p>' + esc(l.date) + ' · ' + esc(l.name) + ' (별 ' + l.cost + '개)</p>').join('');
-  return '<section class="card pcard"><h2>별상점</h2><p class="note">아이가 별로 바꿀 수 있는 현실 보상이에요. 별은 오늘의 미션(10문제 풀기, 8문제 맞히기, 도전 문제 맞히기)에서 하루 최대 3개 받아요. 아이가 바꾸기를 누르면 부모님 비밀번호를 입력해야 별이 쓰여요. 옷(코인)을 사도 별은 줄지 않아요.</p>' +
+  const pend = (sh.pending || []).map(r => '<div class="row"><b class="grow">' + esc(r.name) + ' <span class="note">(별 ' + r.cost + '개 · ' + esc(r.date) + ')</span></b><button class="btn sun mini" data-act="rqok" data-v="' + r.id + '">승인</button><button class="btn mini" data-act="rqno" data-v="' + r.id + '">거절</button></div>').join('');
+  return (pend ? '<section class="card pcard"><h2>교환 요청</h2><p class="note">승인하면 별이 차감되고, 거절하면 별이 돌아가요.</p>' + pend + '</section>' : '') + '<section class="card pcard"><h2>별상점</h2><p class="note">아이가 별로 바꿀 수 있는 현실 보상이에요. 별은 오늘의 미션(10문제 풀기, 8문제 맞히기, 도전 문제 맞히기)에서 하루 최대 3개 받아요. 아이가 바꾸기를 누르면 부모님 비밀번호를 입력해야 별이 쓰여요. 옷(코인)을 사도 별은 줄지 않아요.</p>' +
     '<div class="stat"><div><b>' + starsEarned(s) + '</b><span>모은 별 (전체)</span></div><div><b>' + sh.spent + '</b><span>쓴 별</span></div><div><b>' + starsAvail(s) + '</b><span>지금 쓸 수 있는 별</span></div></div>' +
     rows + '<div class="row"><button class="btn sky" data-act="rwadd">보상 추가</button></div></section>' +
     (log ? '<section class="card pcard"><h2>바꾼 보상 기록</h2>' + log + '</section>' : '');
 }
 function setView() {
   const s = S(), st = s.settings;
-  const kids = Object.keys(ROOT.kids).map(id => '<div class="row"><b class="grow">' + esc(ROOT.kids[id].name) + (id === ROOT.cur ? ' <span class="chip">사용 중</span>' : '') + '</b>' + (id === ROOT.cur ? '' : '<button class="btn mini" data-act="kid" data-v="' + id + '">이 아이로 바꾸기</button>') + '</div>').join('');
+  const kids = Object.keys(ROOT.kids).map(id => '<div class="row"><b class="grow">' + esc(ROOT.kids[id].name) + (id === ROOT.cur ? ' <span class="chip">사용 중</span>' : '') + '</b>' + (id === ROOT.cur ? '' : '<button class="btn mini" data-act="kid" data-v="' + id + '">이 아이로 바꾸기</button>') + (Object.keys(ROOT.kids).length > 1 ? (V.kidDel === id ? '<span class="msg">기록이 모두 지워져요.</span><button class="btn sky mini" data-act="kiddelyes" data-v="' + id + '">지우기</button><button class="btn mini" data-act="kiddelno">취소</button>' : '<button class="btn mini" data-act="kiddel" data-v="' + id + '">삭제</button>') : '') + '</div>').join('');
   return '<section class="card pcard"><h2>설정</h2>' +
     '<label class="tg"><input type="checkbox" data-chg="sound" ' + (st.sound ? 'checked' : '') + '>소리 켜기 (부드러운 효과음)</label>' +
     '<div class="row"><label class="tg"><input type="checkbox" data-chg="chalTimer" ' + (st.chalTimer !== false ? 'checked' : '') + '>도전 문제 시간 제한</label><label class="fld" style="width:100px"><input type="number" inputmode="numeric" min="3" max="60" data-in="chalSec" value="' + (st.chalSec || CFG.chalSec) + '" aria-label="제한 시간(초)"></label><span class="note">초 (안에 맞히면 2코인, 지나면 1코인) · 7단계부터는 자동으로 ' + CFG.chalSecBig + '초 이상</span></div>' +
@@ -2010,7 +2081,7 @@ function pinBox() {
 }
 function render() {
   const y = window.scrollY;
-  app.innerHTML = V.game ? gameView() : V.mode === 'parent' ? parentView() : childView();
+  app.innerHTML = V.game && V.intro ? introView() : V.game ? gameView() : V.mode === 'parent' ? parentView() : childView();
   const key = V.reveal ? String(V.reveal.n) : '';
   if (key !== RV_KEY) { RV_KEY = key; revealBox().innerHTML = revealHtml(); }
   pinBox().innerHTML = pinHtml();
@@ -2036,7 +2107,12 @@ document.addEventListener('click', e => {
   switch (a) {
     case 'tab': V.tab = v; V.deco.sel = null; sfx.tap(); break;
     case 'parent': V.pin = { kind: 'parent', val: '', err: false }; sfx.tap(); break;
-    case 'redeem': V.pin = { kind: 'redeem', id: v, val: '', err: false }; sfx.tap(); break;
+    case 'redeem': { const r = requestReward(s, v, today()); if (r.req) { save(); sfx.up(); toast('부모님께 말씀드렸어요! 기다려 주세요'); } else toast(r.err === 'dup' ? '이미 기다리는 중이에요' : '별이 모자라요'); break; }
+    case 'rqok': case 'rqno': { const r = resolveRequest(s, v, a === 'rqok', today()); if (r) { save(); toast(a === 'rqok' ? '“' + r.name + '” 승인했어요' : '거절했어요. 별이 돌아가요'); } break; }
+    case 'kiddel': V.kidDel = v; break;
+    case 'kiddelno': V.kidDel = null; break;
+    case 'kiddelyes': deleteKid(v); break;
+    case 'intro-skip': endIntro(); return;
     case 'pin-d': return pinDigit(Number(v));
     case 'pin-b': if (V.pin) { V.pin.val = V.pin.val.slice(0, -1); V.pin.err = false; } break;
     case 'pin-x': V.pin = null; break;
@@ -2099,7 +2175,7 @@ document.addEventListener('click', e => {
     }
     case 'lvset': s.level = Number(v); s.hist = []; save(); toast('단계 ' + v + '로 바꿨어요'); break;
     case 'rwadd': s.shop.items.push({ id: 'r' + Date.now(), name: '새 보상', cost: 10 }); save(); break;
-    case 'rwdel': s.shop.items = s.shop.items.filter(i => i.id !== v); save(); break;
+    case 'rwdel': s.shop.items = s.shop.items.filter(i => i.id !== v); s.shop.pending = (s.shop.pending || []).filter(r => r.itemId !== v); save(); break;
     case 'goaldone': s.goal.log.push({ date: today(), name: s.goal.name, cost: s.goal.cost }); s.goal.baseStars = totalStars(s); save(); toast('보상 완료! 새 목표를 시작해요'); break;
     case 'kid': ROOT.cur = v; save(); break;
     case 'kidadd': {
